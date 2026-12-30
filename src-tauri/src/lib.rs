@@ -4,15 +4,23 @@
 //! (título, artista, álbum, género, año, BPM, tono, letra y portada) y guarda lo leído
 //! en `library.json`. La siguiente vez solo vuelve a leer los archivos que cambiaron,
 //! así una biblioteca de 10.000 canciones abre al instante.
+//!
+//! Tu música solo se lee. Groma abre tus archivos en modo lectura y nunca escribe, mueve,
+//! renombra ni borra nada dentro de tus carpetas: ni etiquetas ni portadas. Lo único que
+//! escribe es su propia memoria (`library.json`, en la carpeta de datos de la app) y las
+//! portadas copiadas (en la carpeta de caché de la app). `escribe_solo_en_groma` lo comprueba
+//! antes de cada escritura y se niega si el destino cae dentro de una carpeta de música.
 
 use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::config::ParseOptions;
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey};
 use rayon::prelude::*;
@@ -69,6 +77,10 @@ pub struct Library {
 struct Progress {
     done: usize,
     total: usize,
+    /// la canción que se acaba de leer, para que la bienvenida muestre su portada entrando al pozo
+    title: Option<String>,
+    artist: Option<String>,
+    cover: Option<String>,
 }
 
 fn data_file(app: &AppHandle) -> Result<PathBuf, String> {
@@ -83,6 +95,16 @@ fn covers_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Se niega a escribir si `destino` está dentro de alguna carpeta de música elegida.
+fn escribe_solo_en_groma(destino: &Path, roots: &[String]) -> Result<(), String> {
+    for r in roots {
+        if !r.is_empty() && destino.starts_with(Path::new(r)) {
+            return Err(format!("Groma no escribe dentro de tu música ({})", r));
+        }
+    }
+    Ok(())
+}
+
 fn read_cache(app: &AppHandle) -> Cache {
     data_file(app)
         .ok()
@@ -94,6 +116,7 @@ fn read_cache(app: &AppHandle) -> Cache {
 
 fn write_cache(app: &AppHandle, cache: &Cache) -> Result<(), String> {
     let path = data_file(app)?;
+    escribe_solo_en_groma(&path, &cache.roots)?;
     let tmp = path.with_extension("json.tmp");
     let bytes = serde_json::to_vec(cache).map_err(|e| e.to_string())?;
     fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
@@ -154,7 +177,14 @@ fn folder_cover(dir: &Path) -> Option<String> {
     best.map(|(_, p)| p.to_string_lossy().to_string())
 }
 
-fn read_track(path: &Path, covers: &Path) -> Track {
+/// Lo que ya se sabe de cada carpeta durante una lectura: su portada, para no volver a
+/// sacar la imagen de cada canción ni buscar cover.jpg una vez por archivo.
+#[derive(Default)]
+struct PorCarpeta {
+    portada: Mutex<HashMap<String, Option<String>>>,
+}
+
+fn read_track(path: &Path, covers: &Path, roots: &[String], ctx: &PorCarpeta) -> Track {
     let file_name = path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
     let dir_path = path.parent().unwrap_or(Path::new(""));
     let dir = dir_path.to_string_lossy().to_string();
@@ -169,7 +199,10 @@ fn read_track(path: &Path, covers: &Path) -> Track {
         album: folder,
         ..Default::default()
     };
-    if let Ok(tagged) = Probe::open(path).and_then(|p| p.read()) {
+    // si la carpeta ya tiene portada, esta canción se lee sin la imagen: es lo más pesado del archivo
+    let ya = ctx.portada.lock().ok().and_then(|m| m.get(&dir).cloned()).flatten();
+    let opciones = ParseOptions::new().read_cover_art(ya.is_none());
+    if let Ok(tagged) = Probe::open(path).map(|p| p.options(opciones)).and_then(|p| p.read()) {
         t.duration = tagged.properties().duration().as_secs_f64();
         if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
             if let Some(v) = tag.title() { if !v.trim().is_empty() { t.title = v.trim().to_string(); } }
@@ -201,7 +234,7 @@ fn read_track(path: &Path, covers: &Path) -> Track {
                 };
                 let name = format!("{:016x}.{}", hashed(&format!("{}|{}", dir, t.album)), ext);
                 let out = covers.join(name);
-                if !out.exists() {
+                if !out.exists() && escribe_solo_en_groma(&out, roots).is_ok() {
                     let _ = fs::write(&out, pic.data());
                 }
                 t.cover = Some(out.to_string_lossy().to_string());
@@ -209,7 +242,18 @@ fn read_track(path: &Path, covers: &Path) -> Track {
         }
     }
     if t.cover.is_none() {
-        t.cover = folder_cover(dir_path);
+        t.cover = ya;
+    }
+    if t.cover.is_none() {
+        // cover.jpg o folder.png de la carpeta, buscado una sola vez por carpeta
+        let sabido = ctx.portada.lock().ok().map(|m| m.contains_key(&dir)).unwrap_or(false);
+        if !sabido {
+            let f = folder_cover(dir_path);
+            if let Ok(mut m) = ctx.portada.lock() { m.insert(dir.clone(), f.clone()); }
+            t.cover = f;
+        }
+    } else if let Ok(mut m) = ctx.portada.lock() {
+        m.entry(dir.clone()).and_modify(|v| { if v.is_none() { *v = t.cover.clone(); } }).or_insert(t.cover.clone());
     }
     t
 }
@@ -243,13 +287,14 @@ async fn scan_library(app: AppHandle, roots: Vec<String>) -> Result<Library, Str
 fn scan_blocking(app: &AppHandle, roots: Vec<String>) -> Result<Library, String> {
     allow_dirs(app, &roots);
     let covers = covers_dir(app)?;
+    escribe_solo_en_groma(&covers, &roots)?;
     let mut cache = read_cache(app);
 
     // 1. encontrar los archivos de audio
     let mut found: Vec<(PathBuf, u64, u64)> = Vec::new();
     let mut seen = HashSet::new();
     for root in &roots {
-        for e in walkdir::WalkDir::new(root).follow_links(true).into_iter().filter_map(|e| e.ok()) {
+        for e in walkdir::WalkDir::new(root).follow_links(false).into_iter().filter_map(|e| e.ok()) {
             let p = e.path();
             if e.file_type().is_file() && is_audio(p) {
                 let key = p.to_string_lossy().to_string();
@@ -275,17 +320,28 @@ fn scan_blocking(app: &AppHandle, roots: Vec<String>) -> Result<Library, String>
     }
     let from_memory = keep.len();
     let read_now = todo.len();
-    let _ = app.emit("scan-progress", Progress { done: from_memory, total });
+    let _ = app.emit("scan-progress", Progress { done: from_memory, total, title: None, artist: None, cover: None });
+    // también lo que ya estaba en la memoria cuenta como leído: una portada por álbum
+    let shown: Mutex<HashSet<String>> = Mutex::new(HashSet::new());
+    let ctx = PorCarpeta::default();
 
     // 3. leer las etiquetas en paralelo
     let done = AtomicUsize::new(from_memory);
     let fresh: Vec<(String, Entry)> = todo
         .par_iter()
         .map(|(p, size, mtime)| {
-            let track = read_track(p, &covers);
+            let track = read_track(p, &covers, &roots, &ctx);
             let n = done.fetch_add(1, Ordering::Relaxed) + 1;
-            if n % 40 == 0 || n == total {
-                let _ = app.emit("scan-progress", Progress { done: n, total });
+            // una portada nueva se avisa siempre (una por álbum); lo demás, cada 40 canciones
+            let new_cover = track.cover.as_ref().map_or(false, |c| shown.lock().map(|mut s| s.insert(c.clone())).unwrap_or(false));
+            if new_cover || n % 40 == 0 || n == total {
+                let _ = app.emit("scan-progress", Progress {
+                    done: n,
+                    total,
+                    title: Some(track.title.clone()),
+                    artist: Some(track.artist.clone()),
+                    cover: if new_cover { track.cover.clone() } else { None },
+                });
             }
             (p.to_string_lossy().to_string(), Entry { size: *size, mtime: *mtime, track })
         })

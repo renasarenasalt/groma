@@ -223,9 +223,35 @@
   const trackByKey = k => LIB.tracks.findIndex(t => t.key === k);
 
   /* ---------- reproducción: archivos reales cuando los hay ---------- */
-  const audio = new Audio(); let audioURL = null;
-  audio.addEventListener('ended', () => next(true));
-  audio.addEventListener('loadedmetadata', () => { const tr = LIB.tracks[A.cur]; if (tr) { tr.d = audio.duration; A.dirty = true; } });
+  // dos reproductores: mientras uno suena, el otro ya tiene cargada la siguiente canción
+  const decks = [new Audio(), new Audio()]; let audio = decks[0]; let audioURL = null; let fading = null;
+  decks.forEach(d => { d.preload = 'auto'; d.addEventListener('ended', () => { if (d === audio && !fading) next(true); }); d.addEventListener('loadedmetadata', () => { if (d !== audio) return; const tr = LIB.tracks[A.cur]; if (tr) { tr.d = d.duration; A.dirty = true; } }); d.addEventListener('timeupdate', () => { if (d === audio) maybeFade(); }); });
+  const vol0 = () => (A.vol == null ? 1 : A.vol);
+  // qué canción viene después, sin moverse todavía; next() la usa para que lo cargado coincida
+  function peekNext() {
+    const cur = LIB.tracks[A.cur]; if (!cur) return -1;
+    if (A.peek && A.peek.from === A.cur && A.peek.groma === !!A.groma) return A.peek.i;
+    let i;
+    if (A.groma) { const pool = LIB.tracks.map((t, k) => k).filter(k => LIB.tracks[k].g === cur.g && !A.recent.includes(k)); i = pool.length ? pool[(Math.random() * pool.length) | 0] : (A.cur + 1) % LIB.tracks.length; }
+    else { const q = A.queue.length ? A.queue : LIB.tracks.map((t, k) => k); const k = q.indexOf(A.cur); i = q[(k + 1) % q.length]; }
+    A.peek = { from: A.cur, i, groma: !!A.groma }; return i;
+  }
+  function preloadNext() {
+    const i = peekNext(), tr = LIB.tracks[i]; if (!tr || !tr.url) return;
+    const other = decks[audio === decks[0] ? 1 : 0];
+    if (other.dataset.src !== tr.url && !(fading && fading.from === other)) { other.src = tr.url; other.dataset.src = tr.url; other.load(); }
+  }
+  // el fundido cruzado: la que termina baja mientras la siguiente sube, durante los segundos de Ajustes
+  function maybeFade() {
+    if (!S.xfade || fading || !A.playing || !audio.duration || !(S.fade > 0)) return;
+    if (audio.duration - audio.currentTime > Math.min(S.fade, audio.duration / 3)) return;
+    const from = audio, dur = Math.min(S.fade, audio.duration - audio.currentTime) * 1000;
+    fading = { from, t0: performance.now(), dur, v: vol0() };
+    next(true);
+    const to = audio; to.volume = 0;
+    const tick = () => { if (!fading || fading.from !== from) return; const u = Math.min(1, (performance.now() - fading.t0) / fading.dur), e = u * u * (3 - 2 * u); from.volume = fading.v * (1 - e); to.volume = vol0() * e; if (u < 1) requestAnimationFrame(tick); else { from.pause(); from.volume = vol0(); fading = null; preloadNext(); } };
+    requestAnimationFrame(tick);
+  }
   const tr0 = i => LIB.tracks[i];
   function setTrack(i, autoplay, queue) {
     if (!LIB.tracks[i]) return;
@@ -238,7 +264,19 @@
     subLine();
     const pa = $('pArt'); pa.width = pa.height = Math.round(56 * SDPR); pa.getContext('2d').drawImage(al.cover, 0, 0, pa.width, pa.height);
     A.wallTo = al.rgb; A.pal0 = al.pal3; appEl.style.setProperty('--c2', css(al.pal3[1])); appEl.style.setProperty('--c3', css(al.pal3[2]));
-    if (tr.url) { if (audioURL) { URL.revokeObjectURL(audioURL); audioURL = null; } audio.src = tr.url; }
+    if (tr.url) {
+      if (audioURL) { URL.revokeObjectURL(audioURL); audioURL = null; }
+      // si la siguiente ya estaba cargada en el otro reproductor, se cambia a él y suena al instante
+      const other = decks[audio === decks[0] ? 1 : 0];
+      if (fading && fading.from === audio) { audio = other; if (other.dataset.src !== tr.url) { other.src = tr.url; other.dataset.src = tr.url; } other.currentTime = 0; }
+      else {
+        if (fading) { fading.from.pause(); fading.from.volume = vol0(); fading = null; }
+        if (other.dataset.src === tr.url) { audio.pause(); audio = other; audio.currentTime = 0; }
+        else if (audio.dataset.src !== tr.url) { audio.src = tr.url; audio.dataset.src = tr.url; } else audio.currentTime = 0;
+        audio.volume = vol0();
+      }
+      A.peek = null; setTimeout(preloadNext, 400);
+    }
     else if (tr.file) { if (audioURL) URL.revokeObjectURL(audioURL); audioURL = URL.createObjectURL(tr.file); audio.src = audioURL; }
     if (autoplay) setPlaying(true);
     A.dirty = true;
@@ -256,6 +294,7 @@
     A.spinW += v ? 0 : -0.0001;
   }
   function next(auto) {
+    if (A.peek && A.peek.from === A.cur && A.peek.groma === !!A.groma && LIB.tracks[A.peek.i]) { const i = A.peek.i; A.peek = null; setTrack(i, auto || A.playing); return; }
     const cur = LIB.tracks[A.cur];
     if (A.groma && cur) {
       const pool = LIB.tracks.map((t, i) => i).filter(i => LIB.tracks[i].g === cur.g && !A.recent.includes(i));
@@ -1196,7 +1235,7 @@
     else if (h.k === 'track') setTrack(h.i, true, h.list);
     else if (h.k === 'nowBtn') h.act();
     else if (h.k === 'nowCover') collapseNow();
-    else if (h.k === 'vol') { const f = clamp((ptr && ptr.x != null ? ptr.x - h.x : h.w * 0.7) / h.w, 0, 1); A.vol = f; audio.volume = f; A.dirty = true; }
+    else if (h.k === 'vol') { const f = clamp((ptr && ptr.x != null ? ptr.x - h.x : h.w * 0.7) / h.w, 0, 1); A.vol = f; if (!fading) audio.volume = f; A.dirty = true; }
     else if (h.k === 'libRow') { if (h.i === 'albums') { setView('album'); A.scroll.album = A.target.album = 0; } else if (h.i === 'artists') setView('artist'); else openMix(h.i); }
     else if (h.k === 'libGroup') openMix(h.i);
     else if (h.k === 'albumCover') { A.vinyl = !A.vinyl; A.dirty = true; }
@@ -1354,7 +1393,7 @@
   }
 
   /* ---------- ajustes ---------- */
-  const S = { reduce: reduce, gravity: 100, glass: 0, contrast: false, bigUi: false, albumColors: true, flash: false, mono: false, balance: 0, describe: true, keys: true, fade: 4, gapless: true, norm: 'Normal', eq: 'Sin cambios', gromaMix: 70, autoplay: true, countPlays: true, short: true, folderArt: true, mbFill: true, cache: 'Hasta 500 MB', lyrics: true, haptics: true, captions: false, lite: false, nowVinyl: false, nowTab: 'A continuación', nowInfo: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', nowBg: 'Portada difuminada', nowVol: true };
+  const S = { reduce: reduce, gravity: 100, glass: 0, contrast: false, bigUi: false, albumColors: true, flash: false, mono: false, balance: 0, describe: true, keys: true, fade: 4, xfade: false, gapless: true, norm: 'Normal', eq: 'Sin cambios', gromaMix: 70, autoplay: true, countPlays: true, short: true, folderArt: true, mbFill: true, cache: 'Hasta 500 MB', lyrics: true, haptics: true, captions: false, lite: false, nowVinyl: false, nowTab: 'A continuación', nowInfo: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', nowBg: 'Portada difuminada', nowVol: true };
   try { Object.assign(S, JSON.parse(localStorage.getItem('groma-settings') || '{}')); } catch (e) {}
   const saveS = () => { try { localStorage.setItem('groma-settings', JSON.stringify(S)); } catch (e) {} applyS(); };
   function applyS() { appEl.classList.toggle('lite', !!S.lite); appEl.classList.toggle('contrast', !!S.contrast); appEl.classList.toggle('big-ui', !!S.bigUi); A.dirty = true; }
@@ -1376,7 +1415,8 @@
       ['balance', 'range', 'Balance izquierda y derecha', '', -100, 100, '']
     ]],
     ['Reproducción', [
-      ['fade', 'range', 'Fundido entre canciones', '', 0, 12, ' s'],
+      ['xfade', 'sw', 'Fundido cruzado', 'Una canción entra mientras la otra se va.'],
+      ['fade', 'range', 'Duración del fundido', '', 1, 12, ' s'],
       ['gapless', 'sw', 'Sin silencio entre canciones', 'Para discos que se oyen de corrido.'],
       ['norm', 'sel', 'Igualar volumen', 'Que todas las canciones suenen parecido de fuerte.', ['Apagado', 'Bajo', 'Normal', 'Alto']],
       ['eq', 'sel', 'Ecualizador', '', ['Sin cambios', 'Más graves', 'Voces claras', 'Acústico', 'Noche']],
@@ -1635,6 +1675,366 @@
   appEl.addEventListener('dragleave', e => { if (e.target === appEl || !appEl.contains(e.relatedTarget)) appEl.classList.remove('drop'); });
   appEl.addEventListener('drop', e => { e.preventDefault(); appEl.classList.remove('drop'); loadFiles(e.dataTransfer.files); });
 
+  // una cortina oscura tapa la ventana hasta saber si toca la bienvenida o tu biblioteca, para que no se vea nada a medias
+  function unboot() { const b = document.getElementById('boot'); if (!b) return; requestAnimationFrame(() => { b.style.opacity = '0'; setTimeout(() => b.remove(), 260); }); }
+  if (!(window.__TAURI__ && window.__TAURI__.core)) unboot();
+
+  /* ---------- Bienvenida: la primera vez, de dónde viene tu música y la lectura con el pozo ---------- */
+  const OB = (() => {
+    const PRISM = ['#3ba6ff', '#b9a8ff', '#ff5d8f', '#ffb35c'];
+    const RMq = () => S.reduce;
+    let root = null, step = 0, raf = 0, reading = null, picked = [];
+    let mini = null;
+    const ob = { active: false, start, progress: p => { if (reading) reading.feed(p); if (mini) mini.feed(p); }, wait: done => { ob.active = true; showMini({ done }); } };
+    const icon = {
+      folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 7.2a1.7 1.7 0 0 1 1.7-1.7h4l1.8 2h7.2a1.7 1.7 0 0 1 1.7 1.7v8.1a1.7 1.7 0 0 1-1.7 1.7H5.5a1.7 1.7 0 0 1-1.7-1.7z"/></svg>',
+      drive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="7" width="16" height="10" rx="2.5"/><circle cx="16.5" cy="12" r="1" fill="currentColor" stroke="none"/><path d="M7 12h5"/></svg>',
+      smb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="4" y="4" width="16" height="7" rx="2"/><path d="M12 11v4M5 19h14M12 15v4"/><circle cx="7.5" cy="7.5" r=".9" fill="currentColor" stroke="none"/></svg>',
+      subsonic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="7.5"/><path d="M4.5 12h15M12 4.5c2.2 2.2 2.2 12.8 0 15M12 4.5c-2.2 2.2-2.2 12.8 0 15"/></svg>'
+    };
+    const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+
+    function start() {
+      if (root) return;
+      ob.active = true;
+      root = h('div', 'ob'); root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Bienvenida a Groma');
+      root.innerHTML = `
+        <div class="ob-drag" data-tauri-drag-region></div>
+        <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="obgoo"><feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="b"/><feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter></svg>
+        <div class="ob-steps" aria-hidden="true"><i style="left:2px"></i><i style="left:24px"></i><i style="left:46px"></i><i style="left:68px"></i><b></b></div>
+        <section class="ob-s on" data-s="0"><div class="ob-in ob-c">
+          <svg class="ob-mark" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="obpg" x1="21" x2="43" y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3ba6ff"/><stop offset=".33" stop-color="#b9a8ff"/><stop offset=".66" stop-color="#ff5d8f"/><stop offset="1" stop-color="#ffb35c"/></linearGradient><radialGradient id="obpm" cx="32" cy="42" r="10" gradientTransform="translate(32 42) scale(1.5 1) translate(-32 -42)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff"/><stop offset=".4" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="obpmk" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="url(#obpm)"/></mask></defs>
+            <path class="pocket" d="M19 17H45A12 12 0 0 1 45 41C41 41 38.5 47.5 32 47.5C25.5 47.5 23 41 19 41A12 12 0 0 1 19 17Z" fill="none" stroke="#f4f4f6" stroke-width="3.4"/>
+            <path class="prism" d="M19 17H45A12 12 0 0 1 45 41C41 41 38.5 47.5 32 47.5C25.5 47.5 23 41 19 41A12 12 0 0 1 19 17Z" fill="none" stroke="url(#obpg)" stroke-width="4.4" mask="url(#obpmk)"/>
+            <g class="disc"><circle cx="32" cy="32" r="8.4" fill="#f4f4f6"/><circle cx="32" cy="32" r="5.3" fill="none" stroke="#8a8a94" stroke-width=".8"/><circle cx="32" cy="32" r="1.7" fill="#0b0b0e"/></g></svg>
+          <div class="ob-word" aria-label="Groma"><span>G</span><span>r</span><span>o</span><span>m</span><span>a</span></div>
+          <p class="ob-sub">Tu música, la que ya tienes, con peso y con luz.</p>
+          <div class="ob-row"><button class="ob-btn" data-go="1">Empezar</button></div>
+        </div></section>
+        <section class="ob-s" data-s="1"><div class="ob-in">
+          <p class="ob-kick">Paso 1 de 3</p>
+          <p class="ob-mid">¿De dónde viene tu música?</p>
+          <p class="ob-sub">Elige una o varias. Groma junta todo en una sola biblioteca y no mueve ni copia tus archivos.</p>
+          <div class="ob-src">
+            <button class="ob-card" data-k="folder"><span class="ic">${icon.folder}</span><div class="tx"><b>Una carpeta de este equipo</b><span>Como Música o Descargas</span></div><span class="well"><i></i></span></button>
+            <button class="ob-card" data-k="drive"><span class="ic">${icon.drive}</span><div class="tx"><b>Un disco externo</b><span>USB o un segundo disco</span></div><span class="well"><i></i></span></button>
+            <div class="ob-card ob-smb" data-k="smb" role="group" aria-label="Una carpeta en la red"><span class="ic">${icon.smb}</span><div class="tx"><b>Una carpeta en la red</b><span>SMB, como un NAS u otra PC</span>
+              <form class="ob-smbf"><input placeholder="\\\\SERVIDOR\\Musica" aria-label="Ruta de la carpeta en la red" spellcheck="false" autocomplete="off"><button class="ob-btn sm">Agregar</button></form></div><span class="well"><i></i></span></div>
+            <div class="ob-card soon" aria-disabled="true"><span class="ic">${icon.subsonic}</span><div class="tx"><b>Navidrome o un servidor</b><span>Muy pronto, también localhost</span></div></div>
+          </div>
+          <div class="ob-picked" aria-live="polite"></div>
+          <div class="ob-row"><button class="ob-btn" data-go="2" id="obRead" disabled>Leer mi música</button><button class="ob-btn soft" data-go="0">Atrás</button></div>
+        </div></section>
+        <section class="ob-s" data-s="2"><div class="ob-in ob-c">
+          <p class="ob-kick">Paso 2 de 3</p>
+          <p class="ob-mid">Leyendo tu música</p>
+          <p class="ob-sub">Las portadas de lo que Groma va leyendo caen hacia el centro. Solo pasa esta vez: después recuerda lo que leyó y abre al instante.</p>
+          <canvas class="ob-hole" aria-hidden="true"></canvas>
+          <p class="ob-now" aria-live="polite"></p>
+          <div class="ob-count"><span class="n1">0 canciones</span><span class="n2">Buscando archivos…</span></div>
+          <div class="ob-row"><button class="ob-btn" data-go="3" id="obTune">Seguir mientras lee</button></div>
+        </div></section>
+        <section class="ob-s" data-s="3"><div class="ob-in">
+          <p class="ob-kick">Paso 3 de 3</p>
+          <p class="ob-mid">Cómo quieres que se vea</p>
+          <div class="ob-opts">
+            <div class="ob-opt"><div><b>Cristal completo</b><span>Si tu equipo va lento, apágalo y Groma usa cápsulas lisas.</span></div><button class="ob-sw" role="switch" data-k="glass" aria-label="Cristal completo"><i></i></button></div>
+            <div class="ob-opt"><div><b>Colores del álbum</b><span>El cristal y los botones toman los colores de lo que suena.</span></div><button class="ob-sw" role="switch" data-k="albumColors" aria-label="Colores del álbum"><i></i></button></div>
+            <div class="ob-opt"><div><b>Reducir movimiento</b><span>Quita la caída, el rebote y la deformación.</span></div><button class="ob-sw" role="switch" data-k="reduce" aria-label="Reducir movimiento"><i></i></button></div>
+          </div>
+          <div class="ob-row"><button class="ob-btn" id="obDone">Abrir Groma</button><button class="ob-btn soft" data-go="2">Atrás</button></div>
+        </div></section>`;
+      appEl.appendChild(root);
+      root.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b && !b.disabled) go(+b.dataset.go); });
+      // fuentes
+      root.querySelectorAll('.ob-card[data-k="folder"], .ob-card[data-k="drive"]').forEach(c => c.addEventListener('click', async () => {
+        const dir = await NATIVE.pick(); if (!dir) return;
+        addSource(c.dataset.k, dir, c);
+      }));
+      const smb = root.querySelector('.ob-smbf');
+      smb.addEventListener('submit', e => { e.preventDefault(); const v = smb.querySelector('input').value.trim(); if (!v) return; addSource('smb', v, root.querySelector('.ob-smb')); smb.querySelector('input').value = ''; });
+      root.querySelectorAll('.ob-card').forEach(magnetize);
+      // interruptores imantados
+      const val = { glass: !S.lite, albumColors: S.albumColors !== false, reduce: !!S.reduce };
+      root.querySelectorAll('.ob-sw').forEach(s => {
+        const k = s.dataset.k; s.setAttribute('aria-checked', String(val[k]));
+        s.addEventListener('click', () => {
+          const on = s.getAttribute('aria-checked') !== 'true'; s.setAttribute('aria-checked', String(on));
+          if (k === 'glass') S.lite = !on; else S[k] = on; saveS();
+          const knob = s.querySelector('i'), x = on ? 24 : 0;
+          if (!RMq() && knob.animate) { knob.style.transition = 'none'; knob.animate([{ transform: `translateX(${on ? 0 : 24}px)` }, { offset: .22, transform: `translateX(${(on ? 0 : 24) + (on ? 1.5 : -1.5)}px)`, easing: 'cubic-bezier(.85,0,1,.45)' }, { offset: .9, transform: `translateX(${x}px) scale(1.07, .93)` }, { transform: `translateX(${x}px)` }], { duration: 340 }).onfinish = () => { knob.style.transition = ''; }; }
+        });
+      });
+      root.querySelector('#obDone').addEventListener('click', finish);
+      (SRC || []).filter(s => ['folder', 'drive', 'smb'].includes(s.type)).forEach(s => picked.push(s));
+      drawPicked(); go(0);
+    }
+
+    function addSource(type, path, card) {
+      SRC = SRC || [];
+      if (!SRC.some(s => s.path === path)) { const s = { id: Date.now() + Math.random(), type, name: NATIVE.base(path), path, n: null, on: true }; SRC.push(s); picked.push(s); saveSrc(); }
+      if (card) pull(card);
+      drawPicked();
+    }
+    function drawPicked() {
+      const list = root.querySelector('.ob-picked'); list.textContent = '';
+      picked.forEach(s => {
+        const d = h('div'); const a = h('b'); a.textContent = s.name; const p = h('span'); p.textContent = s.path;
+        const x = h('button', 'ob-x', '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l6 6M10 4l-6 6"/></svg>'); x.setAttribute('aria-label', `Quitar ${s.name}`);
+        x.addEventListener('click', () => { picked = picked.filter(q => q !== s); SRC = (SRC || []).filter(q => q !== s); saveSrc(); drawPicked(); });
+        const t = h('div', 'pt'); t.append(a, p); d.append(t, x); list.appendChild(d);
+      });
+      root.querySelector('#obRead').disabled = !picked.length;
+      root.querySelectorAll('.ob-card[data-k]').forEach(c => { const on = picked.some(s => s.type === c.dataset.k); if (c.classList.contains('on') && !on) { c.classList.add('off'); setTimeout(() => c.classList.remove('off'), 400); } c.classList.toggle('on', on); });
+    }
+    // imán: el icono se inclina hacia el puntero, con tope
+    function magnetize(c) {
+      const ic = c.querySelector('.ic'); if (!ic) return;
+      c.addEventListener('pointermove', e => { if (RMq() || c.classList.contains('soon')) return; const r = ic.getBoundingClientRect(); const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2); const d = Math.hypot(dx, dy) || 1, k = Math.min(5, 260 / (d + 30)); ic.style.transform = `translate(${dx / d * k}px, ${dy / d * k}px)`; });
+      c.addEventListener('pointerleave', () => { ic.style.transform = ''; });
+    }
+    // agujero negro: la elegida se hunde hacia su centro y las demás se jalan hacia ella
+    function pull(c) {
+      if (RMq() || !c.animate) return;
+      c.animate([{ transform: 'none' }, { transform: 'scale(.955)', filter: 'brightness(1.12)' }, { transform: 'none' }], { duration: 820, easing: 'cubic-bezier(.45,0,.25,1)' });
+      const r0 = c.getBoundingClientRect(), cy = r0.top + r0.height / 2, cx = r0.left + r0.width / 2;
+      root.querySelectorAll('.ob-card').forEach(o => { if (o === c) return; const r = o.getBoundingClientRect(); const dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2), d = Math.hypot(dx, dy) || 1, k = Math.min(9, 1400 / d); o.animate([{ transform: 'none' }, { transform: `translate(${dx / d * k}px, ${dy / d * k}px) scale(.985)` }, { transform: 'none' }], { duration: 820, easing: 'cubic-bezier(.45,0,.25,1.3)' }); });
+    }
+
+    function go(n) {
+      const prev = step; step = n;
+      root.querySelectorAll('.ob-s').forEach(s => { const k = +s.dataset.s; s.classList.remove('out'); if (k === prev && k !== n) { s.classList.add('out'); setTimeout(() => s.classList.remove('out'), 820); } s.classList.toggle('on', k === n); });
+      const blob = root.querySelector('.ob-steps b'), dots = [...root.querySelectorAll('.ob-steps i')], d = Math.min(n, 3), from = Math.min(prev, 3);
+      blob.style.width = (10 + Math.abs(d - from) * 22) + 'px'; blob.style.left = (Math.min(d, from) * 22) + 'px';
+      setTimeout(() => { blob.style.width = '10px'; blob.style.left = (d * 22) + 'px'; }, RMq() ? 0 : 260);
+      dots.forEach((x, i) => x.classList.toggle('pull', Math.abs(i - d) === 1)); setTimeout(() => dots.forEach(x => x.classList.remove('pull')), 520);
+      if (n === 2 && !reading) read();
+    }
+
+
+    // halo de colores alrededor del pozo: el prisma de la marca, que el pellizco también jala hacia dentro; el centro queda negro
+    let haloC = null, haloKey = '';
+    function drawHalo(ctx, X, Y, R, dpr, amp) {
+      const key = [Math.round(X), Math.round(Y), Math.round(R), dpr].join();
+      if (key !== haloKey) {
+        haloKey = key; const S2 = Math.ceil((R + 22) * 2 * dpr);
+        haloC = document.createElement('canvas'); haloC.width = haloC.height = S2; const hg = haloC.getContext('2d'), c = S2 / 2;
+        const cg = hg.createConicGradient(-Math.PI / 2, c, c);
+        ['#3ba6ff', '#b9a8ff', '#ff5d8f', '#ffb35c', '#3ba6ff'].forEach((col, i) => cg.addColorStop(i / 4, col));
+        hg.fillStyle = cg; hg.fillRect(0, 0, S2, S2);
+        hg.globalCompositeOperation = 'destination-in';
+        const m = hg.createRadialGradient(c, c, 0, c, c, (R + 22) * dpr);
+        m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(0.16, 'rgba(0,0,0,0)'); m.addColorStop(0.32, 'rgba(0,0,0,.95)'); m.addColorStop(0.6, 'rgba(0,0,0,.55)'); m.addColorStop(1, 'rgba(0,0,0,0)');
+        hg.fillStyle = m; hg.fillRect(0, 0, S2, S2);
+      }
+      ctx.save(); ctx.globalAlpha = Math.min(1, 0.78 + amp * 0.22); ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(haloC, X - R - 22, Y - R - 22, (R + 22) * 2, (R + 22) * 2); ctx.restore();
+    }
+    // lectura real: el lado nativo avisa cada portada nueva y Groma la deja caer al pozo
+    function read() {
+      const cv = root.querySelector('.ob-hole'), g = cv.getContext('2d'), DPRr = Math.min(1.5, window.devicePixelRatio || 1);
+      let W = 0, H = 0, off = null, og = null, lut = null;
+      const size = () => { W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * DPRr); cv.height = Math.round(H * DPRr); off = document.createElement('canvas'); off.width = cv.width; off.height = cv.height; og = off.getContext('2d'); };
+      size();
+      const n1 = root.querySelector('.n1'), n2 = root.querySelector('.n2'), now = root.querySelector('.ob-now'), btn = root.querySelector('#obTune');
+      let total = 0, done = 0, shown = 0, bodies = [], queue = [], last = performance.now(), f = 0, fv = 0, pulse = 0, glow = 0, sag = 0, sagV = 0, finished = false, spawnT = 0;
+      const art = new Map();
+      reading = {
+        feed(p) {
+          if (p.total) total = p.total; if (p.done != null) done = Math.max(done, p.done);
+          if (p.cover && !art.has(p.cover)) { const im = new Image(); im.decoding = 'async'; im.onload = () => queue.push({ im, title: p.title, artist: p.artist }); im.src = NATIVE.convertFileSrc(p.cover); art.set(p.cover, im); }
+          else if (p.title && queue.length < 3 && Math.random() < 0.2) queue.push({ im: null, title: p.title, artist: p.artist });
+        }
+      };
+      reading.done = NATIVE.rescan().then(lib => { finished = true; reading && (reading.finished = true); total = lib ? lib.tracks.length : total; done = total; btn.textContent = 'Siguiente'; if (!total) { now.textContent = 'No encontré canciones en esas carpetas. Vuelve atrás y elige otra.'; } });
+      const cx = () => W / 2, cy = 142;
+      function frame(t) {
+        try { step2(t); } catch (e) { console.error('Groma: dibujo de la lectura', e); }
+        raf = requestAnimationFrame(frame);
+      }
+      function step2(t) {
+        const dt = Math.min(0.05, (t - last) / 1000); last = t;
+        if (cv.clientWidth !== W) size();
+        const R = Math.min(W / 2 - 24, 116);
+        spawnT -= dt;
+        if (queue.length && spawnT <= 0 && bodies.length < 9) { const q = queue.shift(); bodies.push({ a: Math.random() * Math.PI * 2, r: R + 14, v: 0, s: 40 + Math.random() * 10, ...q, hue: (Math.random() * 360) | 0 }); spawnT = RMq() ? 0 : 0.28; }
+        og.setTransform(DPRr, 0, 0, DPRr, 0, 0); og.clearRect(0, 0, W, H);
+        drawHalo(og, cx(), cy, R, DPRr, pulse);
+        bodies = bodies.filter(b => {
+          b.v += (34 + 9000 / Math.max(400, b.r * b.r) * 30) * dt; b.r -= b.v * dt;
+          if (b.r <= 6) { shown++; pulse = 1; fv += 4.5; glow = Math.min(1, glow + 0.6); sagV += 30; if (b.title) now.textContent = b.artist ? `${b.title}, de ${b.artist}` : b.title; return false; }
+          const x = cx() + Math.cos(b.a) * b.r, y = cy + Math.sin(b.a) * b.r, sz = b.s * Math.min(1, Math.pow(Math.max(0, b.r - 6) / 74, 0.8));
+          og.globalAlpha = Math.min(1, (R + 14 - b.r) / 18 + 0.15); og.save(); og.beginPath(); og.roundRect(x - sz / 2, y - sz / 2, sz, sz, Math.max(1, sz * 0.16)); og.clip();
+          if (b.im) { og.filter = 'saturate(1.45) brightness(1.18)'; og.drawImage(b.im, x - sz / 2, y - sz / 2, sz, sz); og.filter = 'none'; } else { const gr = og.createLinearGradient(x - sz / 2, y - sz / 2, x + sz / 2, y + sz / 2); gr.addColorStop(0, '#3a3a40'); gr.addColorStop(1, '#18181b'); og.fillStyle = gr; og.fillRect(x - sz / 2, y - sz / 2, sz, sz); }
+          og.restore(); og.globalAlpha = 1; return true;
+        });
+        const target = !finished || bodies.length || queue.length ? 0.6 : 0;
+        fv += ((target - f) * 120 - fv * 15) * dt; f += fv * dt; pulse *= Math.pow(0.05, dt);
+        g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+        g.drawImage(off, 0, 0);
+        if (Math.abs(f) >= 0.003) {
+          // el pellizco por anillos: cada anillo se dibuja tomado de más lejos del centro.
+          // No lee pixeles, así funciona también con las portadas que vienen de tus carpetas.
+          const X0 = cx(), RMAX = Math.hypot(W, H), RW0 = 150, steps = 64;
+          for (let k = steps; k >= 1; k--) {
+            const r = RMAX * Math.pow(k / steps, 2), q = r / RW0, fall = f * Math.exp(-q * q * 1.15), src = r * (1 + fall * (1.4 + 1.4 * Math.exp(-q * 3)));
+            if (src - r < 0.05 && k > 8) continue;
+            g.save(); g.setTransform(DPRr, 0, 0, DPRr, 0, 0); g.beginPath(); g.arc(X0, cy, r, 0, 7); g.clip();
+            g.clearRect(X0 - r, cy - r, r * 2, r * 2);
+            g.translate(X0, cy); g.scale(r / src, r / src); g.translate(-X0, -cy);
+            g.drawImage(off, 0, 0, W, H); g.restore();
+          }
+        }
+        g.setTransform(DPRr, 0, 0, DPRr, 0, 0);
+        const core = 6 + Math.max(0, f) * 12 + pulse * 4, X = cx();
+        const q = g.createRadialGradient(X, cy, core * 0.7, X, cy, core * 3.6); q.addColorStop(0, 'rgba(0,0,0,1)'); q.addColorStop(0.45, 'rgba(0,0,0,.9)'); q.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = q; g.beginPath(); g.arc(X, cy, core * 3.6, 0, 7); g.fill();
+        g.beginPath(); g.arc(X, cy, core, 0, 7); g.fillStyle = '#000'; g.fill();
+        glow *= Math.pow(0.15, dt);
+        if (glow > 0.02) { const lin = g.createLinearGradient(X - core, 0, X + core, 0); PRISM.forEach((c, i) => lin.addColorStop(i / 3, c)); g.save(); g.globalAlpha = glow; g.strokeStyle = lin; g.lineWidth = 2.4; g.beginPath(); g.arc(X, cy, core + 1, Math.PI * 0.2, Math.PI * 0.8); g.stroke(); g.restore(); }
+        // la cuerda se hunde con el peso de lo leído
+        const p = total ? Math.min(1, done / total) : 0, ly = 296, lx0 = 6, lx1 = W - 6;
+        const tg = 6 + p * 16; sagV += ((tg - sag) * 90 - sagV * 9) * dt; sag += sagV * dt;
+        const pt = u => [lx0 + (lx1 - lx0) * u, ly + sag * 4 * u * (1 - u)];
+        g.lineCap = 'round'; g.lineWidth = 3;
+        g.beginPath(); for (let u = 0; u <= 1.0001; u += 0.02) { const [x, y] = pt(u); u ? g.lineTo(x, y) : g.moveTo(x, y); } g.strokeStyle = 'rgba(244,244,246,.12)'; g.stroke();
+        g.beginPath(); for (let u = 0; u <= p + 0.0001; u += 0.01) { const [x, y] = pt(Math.min(u, p)); u ? g.lineTo(x, y) : g.moveTo(x, y); } g.strokeStyle = '#f4f4f6'; g.stroke();
+        const [wx, wy] = pt(p); g.beginPath(); g.arc(wx, wy, 6, 0, 7); g.fillStyle = '#f4f4f6'; g.fill();
+        if (reading) { reading.total = total; reading.doneN = done; }
+        n1.textContent = `${done.toLocaleString('es')} canciones`;
+        n2.textContent = total ? (finished ? 'Listo' : `de ${total.toLocaleString('es')}`) : 'Buscando archivos…';
+        if (finished && total && !bodies.length && !queue.length) now.textContent = `Listo, ya leí ${total.toLocaleString('es')} canciones`;
+      }
+      raf = requestAnimationFrame(frame);
+    }
+
+    function finish() {
+      if (!root) return;
+      // si todavía está leyendo, Groma abre igual y sigue leyendo; un aviso encima cuenta cuánto falta
+      if (reading && reading.done && !reading.finished) showMini(reading);
+      try { localStorage.setItem('groma-ob', '1'); } catch (e) {}
+      const el = root;
+      if (!RMq() && el.animate) {
+        el.animate([{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 0, transform: 'scale(.86)', filter: 'blur(8px)' }], { duration: 620, easing: 'cubic-bezier(.55,0,.8,.3)', fill: 'both' }).onfinish = () => el.remove();
+      } else el.remove();
+      cancelAnimationFrame(raf); root = null; reading = null; A.dirty = true;
+      ob.active = !!mini;
+    }
+    function showMini(r) {
+      const veil = h('div', 'ob-mini-veil'), card = h('div', 'ob-mini');
+      card.setAttribute('role', 'status');
+      card.innerHTML = '<span class="dot" aria-hidden="true"></span><div><b>Leyendo tu música</b><span class="c">Ya casi</span></div>';
+      appEl.append(veil, card);
+      const c = card.querySelector('.c');
+      let total = r.total || 0, done = r.doneN || 0;
+      const draw = () => { c.textContent = total ? `${done.toLocaleString('es')} de ${total.toLocaleString('es')} canciones` : 'Buscando archivos…'; };
+      draw();
+      mini = { feed(p) { if (p.total) total = p.total; if (p.done != null) done = Math.max(done, p.done); draw(); } };
+      r.done.then(() => {
+        mini = null; ob.active = false;
+        const end = () => { veil.remove(); card.remove(); };
+        if (!S.reduce && card.animate) { veil.style.transition = 'opacity .5s'; veil.style.opacity = '0'; card.animate([{ opacity: 1, transform: 'translateX(-50%)' }, { opacity: 0, transform: 'translateX(-50%) scale(.6)', filter: 'blur(4px)' }], { duration: 520, easing: 'cubic-bezier(.55,0,.8,.3)', fill: 'both' }).onfinish = end; } else end();
+      });
+    }
+    return ob;
+  })();
+
+  /* ---------- Novedades: la primera vez que abres una versión nueva ---------- */
+  const NOTES = {
+    '0.1.3': {
+      title: 'Lo nuevo en Groma',
+      items: [
+        ['magnet', 'Suena al instante', 'La siguiente canción ya está cargada, así que cambiar o saltar se oye enseguida.'],
+        ['welcome', 'Fundido cruzado', 'En Ajustes, Reproducción. Una canción entra mientras la otra se va.'],
+        ['window', 'Lectura más rápida', 'Cada carpeta saca su portada una sola vez. Al abrir ya no se ve la interfaz a medias.']
+      ]
+    },
+    '0.1.2': {
+      title: 'Lo nuevo en Groma',
+      items: [
+        ['welcome', 'Bibliotecas grandes', 'La lectura ya no se queda pegada con miles de canciones, y puedes entrar mientras termina.'],
+        ['window', 'Tu música está protegida', 'Groma solo lee tus carpetas. Nunca escribe, mueve ni borra nada en ellas.'],
+        ['magnet', 'Portadas más rápidas', 'Se preparan de 16 en 16 para que la ventana no se frene.']
+      ]
+    },
+    '0.1.1': {
+      title: 'Lo nuevo en Groma',
+      items: [
+        ['welcome', 'Una bienvenida para empezar', 'La primera vez eliges de dónde viene tu música y Groma la lee con tus portadas cayendo al pozo.'],
+        ['window', 'La ventana entera es la app', 'Ya no se ve el marco de la maqueta ni la música de ejemplo.'],
+        ['magnet', 'Interruptores imantados', 'Se despegan, se aceleran y quedan pegados, sin rebote.']
+      ]
+    }
+  };
+  const NOTE_ICON = {
+    welcome: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M7 6.5h10a4.5 4.5 0 0 1 0 9c-1.7 0-2.9 3-5 3s-3.3-3-5-3a4.5 4.5 0 0 1 0-9z"/><circle cx="12" cy="11.5" r="2.2"/></svg>',
+    window: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 9h17"/></svg>',
+    magnet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="8" width="17" height="8" rx="4"/><circle cx="16" cy="12" r="2.3" fill="currentColor" stroke="none"/></svg>'
+  };
+  async function whatsNew() {
+    let ver = null;
+    try { ver = TAURI.app && TAURI.app.getVersion ? await TAURI.app.getVersion() : null; } catch (e) {}
+    if (!ver) return;
+    let seen = null; try { seen = localStorage.getItem('groma-seen-version'); } catch (e) {}
+    try { localStorage.setItem('groma-seen-version', ver); } catch (e) {}
+    // quien instala por primera vez ve la bienvenida, no las novedades
+    if (!seen && OB.active) return;
+    if (seen === ver || !NOTES[ver]) return;
+    setTimeout(() => showNotes(ver), OB.active ? 0 : 900);
+  }
+  function showNotes(ver) {
+    const N = NOTES[ver]; if (!N || OB.active) return;
+    const veil = h2('div', 'nw-veil'), box = h2('div', 'nw');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', N.title);
+    box.innerHTML = `<span class="lumen" aria-hidden="true"></span><span class="chip">Versión ${ver}</span><h4>${N.title}</h4><ul>${N.items.map(([ic, b, s]) => `<li>${NOTE_ICON[ic] || ''}<div><b>${b}</b><span>${s}</span></div></li>`).join('')}</ul><div class="row"><span></span><button class="ob-btn">Seguir escuchando</button></div>`;
+    const core = h2('div', 'nw-core');
+    appEl.append(veil, core, box);
+    const fsvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); fsvg.setAttribute('width', '0'); fsvg.setAttribute('height', '0'); fsvg.style.position = 'absolute';
+    const mapC = document.createElement('canvas'); mapC.width = mapC.height = 128; const mg = mapC.getContext('2d'), md = mg.createImageData(128, 128);
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) { const u = (x + .5) / 64 - 1, v = (y + .5) / 64 - 1, r = Math.hypot(u, v), k = r < 1 ? Math.pow(1 - r, 1.6) * (0.35 + 0.65 * Math.exp(-r * 3)) : 0, i4 = (y * 128 + x) * 4; md.data[i4] = 128 + 127 * u * k; md.data[i4 + 1] = 128 + 127 * v * k; md.data[i4 + 2] = 128; md.data[i4 + 3] = 255; }
+    mg.putImageData(md, 0, 0);
+    fsvg.innerHTML = `<filter id="nwpinch" x="0" y="0" width="1" height="1" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB"><feImage href="${mapC.toDataURL()}" x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="m"/><feDisplacementMap in="SourceGraphic" in2="m" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter>`;
+    appEl.appendChild(fsvg);
+    const dmap = fsvg.querySelector('feDisplacementMap'), RM2 = S.reduce || !box.animate;
+    requestAnimationFrame(() => veil.classList.add('on'));
+    const w = box.offsetWidth, hh = box.offsetHeight, d = 58, ins = (y, x, r) => `inset(${y}px ${x}px ${y}px ${x}px round ${r}px)`, T = 'translate(-50%, -50%)';
+    if (!RM2) {
+      const fall = box.offsetTop + hh / 2 + 30, ix = (w - d) / 2, iy = (hh - d) / 2;
+      box.animate([
+        { transform: `translate(-50%, calc(-50% - ${fall}px))`, clipPath: ins(iy, ix, d / 2), easing: 'cubic-bezier(.5,0,.85,.5)' },
+        { offset: .36, transform: T, clipPath: ins(iy, ix, d / 2), easing: 'cubic-bezier(.3,.7,.4,1)' },
+        { offset: .46, transform: T, clipPath: ins(iy + 9, ix - 14, d / 2 - 6), easing: 'cubic-bezier(.35,0,.25,1)' },
+        { offset: .8, transform: T, clipPath: ins(-6, -8, 32), easing: 'cubic-bezier(.4,0,.4,1)' },
+        { offset: .91, transform: T, clipPath: ins(2, 1, 27) },
+        { transform: T, clipPath: ins(0, 0, 28) }
+      ], { duration: 1200 });
+      const lumen = box.querySelector('.lumen');
+      lumen.animate([{ opacity: 1 }, { offset: .5, opacity: 1 }, { offset: .9, opacity: 0 }, { opacity: 0 }], { duration: 1200, fill: 'both' });
+      [...box.children].filter(ch => ch !== lumen && ch.tagName !== 'UL').forEach(ch => ch.animate([{ opacity: 0 }, { offset: .55, opacity: 0 }, { offset: .82, opacity: 1 }, { opacity: 1 }], { duration: 1200 }));
+      [...box.querySelectorAll('li')].forEach((li, i) => li.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 720 + i * 70, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'backwards' }));
+    }
+    let closing = false;
+    const close = () => {
+      if (closing) return; closing = true;
+      const end = () => { box.remove(); veil.remove(); core.remove(); fsvg.remove(); };
+      veil.classList.remove('on');
+      if (RM2) { end(); return; }
+      const D = 900; box.style.filter = 'url(#nwpinch)';
+      box.animate([
+        { transform: T, clipPath: ins(0, 0, 28), opacity: 1 },
+        { offset: .35, transform: `${T} scale(.97)`, clipPath: ins(hh * .06, w * .05, 34), opacity: 1, easing: 'cubic-bezier(.6,0,.85,.35)' },
+        { offset: .9, transform: `${T} scale(.5)`, clipPath: ins(hh / 2 - 6, w / 2 - 6, 6), opacity: 1 },
+        { transform: `${T} scale(.45)`, clipPath: ins(hh / 2, w / 2, 0), opacity: 0 }
+      ], { duration: D, fill: 'both' }).onfinish = end;
+      core.animate([{ transform: 'scale(0)', opacity: 0 }, { offset: .55, transform: 'scale(0)', opacity: 0 }, { offset: .74, transform: 'scale(.9)', opacity: 1 }, { offset: .9, transform: 'scale(1.12)', opacity: 1 }, { transform: 'scale(0)', opacity: 0 }], { duration: D + 180, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' });
+      const t0 = performance.now(); const tick = t => { const u = Math.min(1, (t - t0) / D), e = u * u * (3 - 2 * u); dmap.setAttribute('scale', String(1.25 * e)); if (u < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+    };
+    box.querySelector('button').addEventListener('click', close); veil.addEventListener('click', close);
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    setTimeout(() => box.querySelector('button').focus({ preventScroll: true }), 1250);
+  }
+  function h2(tag, cls) { const e = document.createElement(tag); e.className = cls; return e; }
+
   /* ---------- Groma en el escritorio: carpetas reales, memoria de la biblioteca y ventana ---------- */
   const TAURI = window.__TAURI__;
   const NATIVE = TAURI && TAURI.core ? (() => {
@@ -1661,11 +2061,17 @@
       const alist = [...albums.values()].sort((a, b) => a.a.localeCompare(b.a, 'es') || (a.y || 0) - (b.y || 0) || a.t.localeCompare(b.t, 'es'));
       const idx = new Map(alist.map((a, i) => [a.a.toLowerCase() + '|' + a.t.toLowerCase(), i]));
       if (!quiet) toast(`Preparando ${alist.length} portadas…`);
-      for (let k = 0; k < alist.length; k++) {
-        const al = alist[k], im = al.coverPath ? await imgFrom(convertFileSrc(al.coverPath)) : null;
-        al.cover = im ? coverFromImage(im) : makeCover({ t: al.t, a: al.a, k: ['sun', 'orbit', 'type', 'lines', 'portrait', 'grid'][hash(al.t) % 6], pal: SAMPLE[hash(al.a) % SAMPLE.length].pal });
-        finishAlbum(al);
-        if (k % 24 === 23) await new Promise(r => setTimeout(r, 0));
+      // las portadas se cargan de 16 en 16 para que miles de álbumes no frenen la ventana
+      for (let k = 0; k < alist.length; k += 16) {
+        const part = alist.slice(k, k + 16);
+        const ims = await Promise.all(part.map(al => al.coverPath ? imgFrom(convertFileSrc(al.coverPath)) : null));
+        part.forEach((al, i) => {
+          const im = ims[i];
+          al.cover = im ? coverFromImage(im) : makeCover({ t: al.t, a: al.a, k: ['sun', 'orbit', 'type', 'lines', 'portrait', 'grid'][hash(al.t) % 6], pal: SAMPLE[hash(al.a) % SAMPLE.length].pal });
+          finishAlbum(al);
+        });
+        if (OB.active) OB.progress({});
+        await new Promise(r => setTimeout(r, 0));
       }
       tracks.sort((a, b) => idx.get(a.alKey) - idx.get(b.alKey) || a.num - b.num || a.t.localeCompare(b.t, 'es'));
       tracks.forEach((t, i) => { t.al = idx.get(t.alKey); alist[t.al].tracks.push(i); });
@@ -1680,18 +2086,19 @@
     }
     function roots() { return (SRC || []).filter(s => s.on && ['folder', 'drive', 'smb'].includes(s.type)).map(s => s.path); }
     async function rescan() {
-      if (scanning) return; scanning = true;
+      if (scanning) return null; scanning = true; let out = null;
       const rs = roots();
       try {
         const lib = await invoke('scan_library', { roots: rs });
         (SRC || []).forEach(s => { if (['folder', 'drive', 'smb'].includes(s.type)) s.n = lib.tracks.filter(t => under(t.path, s.path)).length; }); saveSrc();
         if (!$('setwin').hidden) renderSettings();
-        if (lib.tracks.length) { await apply(lib, true); toast(lib.read_now ? `Listo: ${lib.tracks.length} canciones. Leí ${lib.read_now} nuevas o cambiadas.` : `Tu biblioteca está al día: ${lib.tracks.length} canciones.`); }
+        out = lib;
+        if (lib.tracks.length) { await apply(lib, true); if (!OB.active) toast(lib.read_now ? `Listo: ${lib.tracks.length} canciones. Leí ${lib.read_now} nuevas o cambiadas.` : `Tu biblioteca está al día: ${lib.tracks.length} canciones.`); }
         else if (rs.length) toast('No encontré canciones en esas carpetas.');
       } catch (e) { toast('No pude leer esa carpeta. Revisa que exista y que Groma tenga permiso.'); }
-      scanning = false;
+      scanning = false; return out;
     }
-    if (TAURI.event && TAURI.event.listen) TAURI.event.listen('scan-progress', ev => { const p = ev.payload || {}; if (p.total) toast(`Leyendo tu música: ${p.done} de ${p.total}`); });
+    if (TAURI.event && TAURI.event.listen) TAURI.event.listen('scan-progress', ev => { const p = ev.payload || {}; if (OB.active) { OB.progress(p); return; } if (p.total) toast(`Leyendo tu música: ${p.done} de ${p.total}`); });
     async function pick() {
       if (!TAURI.dialog || !TAURI.dialog.open) { toast('No pude abrir el selector de carpetas.'); return null; }
       const dir = await TAURI.dialog.open({ directory: true, multiple: false, title: 'Elige una carpeta de música' });
@@ -1707,11 +2114,15 @@
       if (!SRC) { SRC = []; saveSrc(); }
       let had = false;
       try { had = await apply(await invoke('load_library'), true); } catch (e) {}
-      if (roots().length) rescan();
-      else if (!had) { setTimeout(() => { setSec = SETTINGS.findIndex(x => x[0] === 'Biblioteca'); openSettings(); toast('Elige de dónde viene tu música para empezar.'); }, 700); }
+      // sin biblioteca guardada todavía: la ventana espera tu música en vez de enseñar la de ejemplo
+      if (roots().length) { const r = rescan(); if (!had) OB.wait(r.then(() => {})); }
+      else if (!had) OB.start();
+      unboot();
+      whatsNew();
     })();
-    return { rescan, addFolder, pick };
+    return { rescan, addFolder, pick, roots, convertFileSrc, base };
   })() : null;
+
 
   function autoDevice() { const ph = window.innerWidth < 640; if (ph !== A.phone) { const b = document.querySelector(`#devSeg [data-d="${ph ? 'phone' : 'desk'}"]`); if (b) b.click(); } }
   window.addEventListener('resize', autoDevice);
