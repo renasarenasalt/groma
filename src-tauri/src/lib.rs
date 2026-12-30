@@ -401,12 +401,26 @@ fn read_cover(path: String) -> Result<tauri::ipc::Response, String> {
     std::fs::read(&p).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
 }
 
+/// Busca la letra en un archivo .lrc con el mismo nombre que la canción, junto a ella. Solo lee.
+#[tauri::command]
+fn read_lrc(path: String) -> Option<String> {
+    let p = PathBuf::from(&path).with_extension("lrc");
+    let meta = std::fs::metadata(&p).ok()?;
+    if !meta.is_file() || meta.len() > 512_000 { return None; }
+    let bytes = std::fs::read(&p).ok()?;
+    Some(String::from_utf8_lossy(&bytes).to_string())
+}
+
 /// Abre en el navegador solo las páginas de Acerca de (créditos, Ko-fi y las otras apps de renas).
 #[tauri::command]
 fn open_link(url: String) -> Result<(), String> {
     const PERMITIDAS: &[&str] = &[
         "https://github.com/renasarenasalt",
         "https://ko-fi.com/renasarenas",
+        "https://es.wikipedia.org/wiki",
+        "https://en.wikipedia.org/wiki",
+        "https://musicbrainz.org/artist",
+        "https://musicbrainz.org/release-group",
     ];
     let ok = PERMITIDAS.iter().any(|p| url == *p || url.starts_with(&format!("{p}/")));
     if !ok || url.chars().any(|c| c.is_whitespace() || c == '"' || c == '&' || c == '^' || c == '|') {
@@ -424,7 +438,7 @@ fn open_link(url: String) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, open_link])
+        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, open_link, read_lrc])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Groma");
 }
