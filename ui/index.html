@@ -2,111 +2,89 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Groma</title>
 <link rel="stylesheet" href="groma.css">
 </head>
 <body>
-  <div id="boot" style="position:fixed;inset:0;z-index:9999;background:#0b0b0e;transition:opacity .25s"></div>
-  <script>setTimeout(function () { var b = document.getElementById('boot'); if (b) b.remove(); }, 5000);</script>
-  <div class="hiddenctl" aria-hidden="true">
-    <div class="seg" role="group" aria-label="Pantalla" id="viewSeg">
-        <button data-v="lib" aria-pressed="true">Inicio</button>
-        <button data-v="artist" aria-pressed="false">Artista</button>
-        <button data-v="album" aria-pressed="false">Álbum</button>
+<div id="boot" style="position:fixed;inset:0;z-index:9999;background:#0b0b0e;transition:opacity .25s"></div>
+<script>setTimeout(function () { var b = document.getElementById('boot'); if (b) b.remove(); }, 6000);</script>
+<div class="app" id="app">
+  <aside class="side" aria-label="Menú">
+    <div class="brand" data-tauri-drag-region><i class="dot" aria-hidden="true"></i><span>Groma</span></div>
+    <nav class="nav" id="nav" aria-label="Biblioteca">
+      <i class="ind" id="navInd" aria-hidden="true"></i>
+      <button data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span class="lbl">Inicio</span></button>
+      <button data-v="songs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg><span class="lbl">Canciones</span></button>
+      <button data-v="artists"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5"/></svg><span class="lbl">Artistas</span></button>
+      <button data-v="albums"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/></svg><span class="lbl">Álbumes</span></button>
+      <button data-v="genres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span class="lbl">Géneros</span></button>
+      <button data-v="folders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span class="lbl">Carpetas</span></button>
+    </nav>
+    <p class="sh">Para ti</p>
+    <nav class="nav" id="nav2" aria-label="Para ti">
+      <button data-act="unplayed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><span class="lbl">Por escuchar</span></button>
+      <button data-act="mix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 16l5-8 4 6 3-4 4 6"/></svg><span class="lbl">Tu mix</span></button>
+      <button data-act="shuffle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h3c5 0 5 10 10 10h3M17 4l3 3-3 3M4 17h3c1.5 0 2.5-.9 3.3-2M17 14l3 3-3 3M13.7 9c.8-1.1 1.8-2 3.3-2h3"/></svg><span class="lbl">Canciones al azar</span></button>
+      <button data-act="groma"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 6.5h10a4.5 4.5 0 0 1 0 9c-1.7 0-2.9 3-5 3s-3.3-3-5-3a4.5 4.5 0 0 1 0-9z"/><circle cx="12" cy="12.6" r="2.6" fill="currentColor" stroke="none"/></svg><span class="lbl">Groma</span></button>
+    </nav>
+    <div class="sh"><span>Playlists</span><button id="plAdd" aria-label="Nueva playlist"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button></div>
+    <form class="newpl hide" id="newpl"><input id="plName" placeholder="Nombre de la playlist" maxlength="80" aria-label="Nombre de la playlist"></form>
+    <div class="pls" id="pls"></div>
+    <div class="foot nav"><button id="openSet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg><span class="lbl">Ajustes</span></button></div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <div class="arrows">
+        <button class="ibtn" id="back" aria-label="Atrás (Alt + izquierda)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="ibtn" id="fwd" aria-label="Adelante (Alt + derecha)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
-      <div class="seg" role="group" aria-label="Dispositivo" id="devSeg">
-        <button data-d="desk" aria-pressed="true">Computadora</button>
-        <button data-d="phone" aria-pressed="false">Teléfono</button>
+      <div class="search" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+        <input id="q" type="search" placeholder="Buscar canciones, artistas o álbumes" autocomplete="off" spellcheck="false" aria-label="Buscar">
+        <kbd id="qk">Ctrl K</kbd>
       </div>
-    <div class="load">
-      <label class="lbtn">Probar con tu carpeta de música<input type="file" id="dirIn" webkitdirectory multiple></label>
-      <label class="lbtn ghost">Elegir canciones<input type="file" id="fileIn" accept="audio/*,.mp3,.m4a,.flac,.ogg,.wav" multiple></label>
-      <small id="loadMsg">Tus archivos se leen en este navegador y no se suben a ningún lado. Por ahora ves una biblioteca de ejemplo.</small>
+      <div class="drag" data-tauri-drag-region></div>
+    </header>
+    <div class="scroller" id="scroller"><div class="page" id="page"></div></div>
+
+    <div class="player" id="player">
+      <button class="art" id="pArt" aria-label="Ir al álbum"></button>
+      <div class="meta"><b id="pTitle">Nada sonando</b><span id="pArtist"></span></div>
+      <div class="prog"><span id="tNow">0:00</span><div class="track" id="seek" role="slider" aria-label="Avance de la canción" tabindex="0"><i><b id="pFill" style="width:0"></b></i></div><span class="e" id="tEnd">0:00</span></div>
+      <div class="ctl">
+        <button class="on-dot" id="shuf" aria-label="Aleatorio" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h3c5 0 5 10 10 10h3M17 4l3 3-3 3M4 17h3c1.5 0 2.5-.9 3.3-2M17 14l3 3-3 3M13.7 9c.8-1.1 1.8-2 3.3-2h3"/></svg></button>
+        <button id="prev" aria-label="Anterior"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zm3.5 7L19 5v14z"/></svg></button>
+        <button class="pp" id="play" aria-label="Reproducir"><svg viewBox="0 0 24 24" fill="currentColor" id="ppIcon"><path d="M8 5v14l11-7z"/></svg></button>
+        <button id="next" aria-label="Siguiente"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5l9.5 7L5 19z"/></svg></button>
+        <button class="on-dot" id="rep" aria-label="Repetir" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" id="repIcon"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/></svg></button>
+      </div>
+      <div class="extra">
+        <button class="ibtn on-dot" id="gromaBtn" aria-label="Groma: seguir con el mismo género" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 6.5h10a4.5 4.5 0 0 1 0 9c-1.7 0-2.9 3-5 3s-3.3-3-5-3a4.5 4.5 0 0 1 0-9z"/><circle cx="12" cy="12.6" r="2.6" fill="currentColor" stroke="none"/></svg></button>
+        <button class="ibtn" id="muteBtn" aria-label="Silenciar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7" id="volWave"/></svg></button>
+        <div class="vol"><div class="track" id="vol" role="slider" aria-label="Volumen" tabindex="0"><i><b id="vFill" style="width:80%"></b></i></div></div>
+        <button class="ibtn" id="rightBtn" aria-label="Mostrar u ocultar la cola" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h11M4 11h11M4 16h7"/><path d="M18 9v8.5"/><circle cx="16" cy="17.5" r="2"/></svg></button>
+      </div>
     </div>
-  </div>
-  <div class="stageApp">
-      <div class="app" id="app">
-        <div class="dragbar" data-tauri-drag-region></div>
-        <canvas class="gl" id="gl" role="img" aria-label="Maqueta de Groma: la biblioteca de música bajo el cristal del reproductor"></canvas>
+  </main>
 
-        <nav class="gl-ui side" id="side" aria-label="Groma">
-          <div class="brandrow"><span>Groma</span></div>
-          <div class="drops" aria-hidden="true"><i class="drop" id="drop"></i><i class="drip" id="drip"></i></div>
-          <button class="nav" data-v="lib"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></button>
-          <button class="nav" data-v="artist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5"/></svg><span>Artistas</span></button>
-          <button class="nav" data-v="album"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/></svg><span>Álbumes</span></button>
-          <div class="sh">Para ti</div>
-          <button class="nav" data-mix="later"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/></svg><span>Por escuchar</span></button>
-          <button class="nav" data-mix="mix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17c3 0 5-10 8-10s5 10 8 10"/></svg><span>Tu mix</span></button>
-          <button class="nav" data-mix="random"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c2 0 3-1.5 4-3M14 9c1-1.3 2-2 3-2h3"/></svg><span>Canciones aleatorias</span></button>
-          <button class="nav groma" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 6.5h10a4.5 4.5 0 0 1 0 9c-1.7 0-2.9 3-5 3s-3.3-3-5-3a4.5 4.5 0 0 1 0-9z"/><circle cx="12" cy="12.6" r="2.6" fill="currentColor" stroke="none"/></svg><span>Groma</span></button>
-          <div class="sh plhead" id="plHead" tabindex="0" role="button" aria-label="Playlists. Mantén presionado para abrir el panel de playlists">Playlists <button id="plAdd" aria-label="Abrir el panel de playlists">+</button></div>
-          <div class="pls" id="pls"></div>
-          <button class="nav setopen" id="openSettings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/></svg><span>Ajustes</span></button>
-        </nav>
-
-        <section class="gl-ui plpanel" id="plpanel" aria-label="Panel de playlists" hidden>
-          <h4>Playlists <button id="plClose" aria-label="Cerrar el panel">×</button></h4>
-          <form class="newpl" id="newpl"><input id="plName" placeholder="Nueva playlist" aria-label="Nombre de la nueva playlist" maxlength="40"><button>Crear</button></form>
-          <p class="pnote">Arrastra portadas o canciones a una playlist. Para sacar una canción, arrástrala fuera del panel.</p>
-          <div class="plp" id="plp"></div>
-          <div class="imp"><span>Traer de</span><button data-src="YouTube">YouTube</button><button data-src="Spotify">Spotify</button><button data-src="Deezer">Deezer</button></div>
-          <output class="impmsg" id="impMsg"></output>
-        </section>
-
-        <div class="winctl" role="group" aria-label="Ventana">
-          <button id="winMin" aria-label="Minimizar"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 7h8"/></svg></button>
-          <button id="winMax" aria-label="Maximizar"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.2" y="3.2" width="7.6" height="7.6" rx="1.4"/></svg></button>
-          <button id="winClose" class="x" aria-label="Cerrar Groma"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l6 6M10 4l-6 6"/></svg></button>
-        </div>
-        <div class="setwin" id="setwin" role="dialog" aria-modal="true" aria-label="Ajustes de Groma" hidden>
-          <aside class="setnav">
-            <button class="setback" id="setBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg><span>Volver a la música</span></button>
-            <h3>Ajustes</h3>
-            <nav class="settabs" id="setTabs" aria-label="Secciones de ajustes"><div class="drops" aria-hidden="true"><i class="drop" id="dropS"></i><i class="drip" id="dripS"></i></div></nav>
-            <p class="setfoot">Se guardan en este equipo.</p>
-          </aside>
-          <div class="settings" id="settings"></div>
-        </div>
-
-        <div class="gl-ui player" id="player">
-          <button class="art" id="pArtBtn" aria-label="Maximizar el reproductor"><canvas id="pArt"></canvas></button>
-          <div class="pm"><b id="pTitle"></b><span id="pSub"></span><div class="prog" id="prog"><i><b id="pFill"></b></i></div></div>
-          <div class="ctl">
-            <button class="ic skip" id="prev" aria-label="Anterior"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zm3.5 7L19 5v14z"/></svg></button>
-            <button class="ic big" id="play" aria-label="Reproducir"><svg viewBox="0 0 24 24" fill="currentColor" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
-            <button class="ic" id="next" aria-label="Siguiente"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5l9.5 7L5 19z"/></svg></button>
-          </div>
-          <div class="extra">
-            <button class="ic sm groma" aria-label="Groma: seguir con el mismo género" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 6.5h10a4.5 4.5 0 0 1 0 9c-1.7 0-2.9 3-5 3s-3.3-3-5-3a4.5 4.5 0 0 1 0-9z"/><circle cx="12" cy="12.6" r="2.6" fill="currentColor" stroke="none"/></svg></button>
-            <button class="ic sm" data-toggle aria-label="Letra" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 7h14M5 12h10M5 17h7"/></svg></button>
-            <button class="ic sm" id="pVinyl" aria-label="Vista de vinilo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/></svg></button>
-            <button class="ic sm" data-toggle aria-label="Enviar a otro dispositivo" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="5" width="17" height="11" rx="2.5"/><path d="M8 20h8"/></svg></button>
-            <button class="ic sm" id="pMax" aria-label="Maximizar el reproductor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
-          </div>
-        </div>
-
-        <nav class="gl-ui navp" id="navp" aria-label="Secciones de Groma">
-          <div class="drops" aria-hidden="true"><i class="drop" id="dropP"></i><i class="drip" id="dripP"></i></div>
-          <button class="ib" data-v="lib" aria-label="Inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg></button>
-          <button class="ib" data-v="artist" aria-label="Artistas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5"/></svg></button>
-          <button class="ib" data-v="album" aria-label="Álbumes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.2"/></svg></button>
-          <button class="ib pltab" aria-label="Para ti y playlists" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h11M4 11h11M4 16h7"/><path d="M18 9v8.5"/><circle cx="16" cy="17.5" r="2"/></svg></button>
-        </nav>
-
-        <button class="pill" id="pill0" hidden></button>
-        <button class="pill" id="pill1" hidden></button>
-        <button class="pill" id="pill2" hidden></button>
-        <button class="pill" id="pill3" hidden></button>
-        <button class="pill" id="nowClose" hidden></button>
-        <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="goo2"><feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b"/><feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 14 -6"/></filter><filter id="goo"><feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b"/><feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -9"/></filter></svg>
-        <div class="ctx" id="ctx" role="menu" hidden></div>
-        <form class="dlg" id="dlg" hidden></form>
-        <canvas class="ghost" id="ghost" hidden></canvas>
-        <div class="toast" id="toast" role="status"></div>
-      </div>
-  </div>
-  <script src="groma.js"></script>
+  <aside class="rside" id="rside" aria-label="Lo que suena">
+    <div class="rh"><span>Sonando</span></div>
+    <div class="rcv" id="rCover"></div>
+    <div><div class="rt" id="rTitle">Nada sonando</div><div class="ra" id="rArtist">Elige una canción para empezar</div></div>
+    <div class="tabs"><button id="tabQ" aria-pressed="true">Cola</button><button id="tabL" aria-pressed="false">Letra</button></div>
+    <div class="rh" id="qHead"><span>A continuación</span><button id="qClear">Limpiar</button></div>
+    <div class="rq" id="rq"></div>
+    <div class="lyr hide" id="lyr"></div>
+  </aside>
+</div>
+<div class="caps" id="caps" aria-label="Ventana">
+  <button id="wMin" aria-label="Minimizar"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 6h8"/></svg></button>
+  <button id="wMax" aria-label="Maximizar"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.5"/></svg></button>
+  <button id="wClose" class="cl" aria-label="Cerrar"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+</div>
+<div class="toast off" id="toast" role="status" aria-live="polite"></div>
+<script src="groma.js"></script>
 </body>
 </html>

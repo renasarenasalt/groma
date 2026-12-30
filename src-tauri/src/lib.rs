@@ -49,6 +49,9 @@ pub struct Track {
     pub key: Option<String>,
     pub lyrics: Option<String>,
     pub cover: Option<String>,
+    /// cuándo cambió el archivo por última vez (segundos), para "Agregadas hace poco"
+    #[serde(default)]
+    pub added: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -159,7 +162,32 @@ fn hashed(s: &str) -> u64 {
 }
 
 /// Una imagen suelta en la carpeta del disco, como cover.jpg o folder.png.
+/// Busca la portada como foobar2000: primero la imagen de la carpeta (front, cover, folder...),
+/// luego una subcarpeta de arte (artwork, scans, covers) y, si la carpeta es un disco
+/// (CD1, Disc 2), la carpeta del álbum de arriba.
 fn folder_cover(dir: &Path) -> Option<String> {
+    if let Some(c) = folder_cover_here(dir) {
+        return Some(c);
+    }
+    if let Ok(rd) = fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_ascii_lowercase();
+            if e.path().is_dir() && matches!(n.as_str(), "artwork" | "scans" | "covers" | "cover" | "art" | "images") {
+                if let Some(c) = folder_cover_here(&e.path()) {
+                    return Some(c);
+                }
+            }
+        }
+    }
+    let name = dir.file_name()?.to_string_lossy().to_ascii_lowercase();
+    let disco = name.starts_with("cd") || name.starts_with("disc") || name.starts_with("disk") || name.starts_with("disco");
+    if disco {
+        return folder_cover_here(dir.parent()?);
+    }
+    None
+}
+
+fn folder_cover_here(dir: &Path) -> Option<String> {
     let rd = fs::read_dir(dir).ok()?;
     let mut best: Option<(usize, PathBuf)> = None;
     for e in rd.flatten() {
@@ -199,9 +227,8 @@ fn read_track(path: &Path, covers: &Path, roots: &[String], ctx: &PorCarpeta) ->
         album: folder,
         ..Default::default()
     };
-    // si la carpeta ya tiene portada, esta canción se lee sin la imagen: es lo más pesado del archivo
-    let ya = ctx.portada.lock().ok().and_then(|m| m.get(&dir).cloned()).flatten();
-    let opciones = ParseOptions::new().read_cover_art(ya.is_none());
+    // la imagen incrustada se lee siempre: en una carpeta con varios álbumes cada uno trae la suya
+    let opciones = ParseOptions::new();
     if let Ok(tagged) = Probe::open(path).map(|p| p.options(opciones)).and_then(|p| p.read()) {
         t.duration = tagged.properties().duration().as_secs_f64();
         if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
@@ -242,18 +269,16 @@ fn read_track(path: &Path, covers: &Path, roots: &[String], ctx: &PorCarpeta) ->
         }
     }
     if t.cover.is_none() {
-        t.cover = ya;
-    }
-    if t.cover.is_none() {
         // cover.jpg o folder.png de la carpeta, buscado una sola vez por carpeta
-        let sabido = ctx.portada.lock().ok().map(|m| m.contains_key(&dir)).unwrap_or(false);
-        if !sabido {
-            let f = folder_cover(dir_path);
-            if let Ok(mut m) = ctx.portada.lock() { m.insert(dir.clone(), f.clone()); }
-            t.cover = f;
-        }
-    } else if let Ok(mut m) = ctx.portada.lock() {
-        m.entry(dir.clone()).and_modify(|v| { if v.is_none() { *v = t.cover.clone(); } }).or_insert(t.cover.clone());
+        let sabido = ctx.portada.lock().ok().and_then(|m| m.get(&dir).cloned());
+        t.cover = match sabido {
+            Some(f) => f,
+            None => {
+                let f = folder_cover(dir_path);
+                if let Ok(mut m) = ctx.portada.lock() { m.insert(dir.clone(), f.clone()); }
+                f
+            }
+        };
     }
     t
 }
@@ -268,7 +293,7 @@ fn load_library(app: AppHandle) -> Library {
         .files
         .into_values()
         .filter(|e| roots.iter().any(|r| e.track.path.starts_with(r.as_str())))
-        .map(|e| e.track)
+        .map(|e| Track { added: e.mtime, ..e.track })
         .collect();
     tracks.sort_by(|a, b| a.path.cmp(&b.path));
     let n = tracks.len();
@@ -354,16 +379,52 @@ fn scan_blocking(app: &AppHandle, roots: Vec<String>) -> Result<Library, String>
     let new_cache = Cache { version: CACHE_VERSION, roots: roots.clone(), files };
     write_cache(app, &new_cache)?;
 
-    let mut tracks: Vec<Track> = new_cache.files.into_values().map(|e| e.track).collect();
+    let mut tracks: Vec<Track> = new_cache.files.into_values().map(|e| Track { added: e.mtime, ..e.track }).collect();
     tracks.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(Library { roots, tracks, read_now, from_memory })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Entrega los bytes de una portada para que la ventana la pinte sin quedar "manchada"
+/// por otro origen (así puede sacar sus colores). Solo lee imágenes; nunca escribe.
+#[tauri::command]
+fn read_cover(path: String) -> Result<tauri::ipc::Response, String> {
+    let p = PathBuf::from(&path);
+    let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+    if !["jpg", "jpeg", "png", "webp", "gif", "bmp"].contains(&ext.as_str()) {
+        return Err("no es una imagen".into());
+    }
+    let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;
+    if !meta.is_file() || meta.len() > 25_000_000 {
+        return Err("portada no válida".into());
+    }
+    std::fs::read(&p).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
+/// Abre en el navegador solo las páginas de Acerca de (créditos, Ko-fi y las otras apps de renas).
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    const PERMITIDAS: &[&str] = &[
+        "https://github.com/renasarenasalt",
+        "https://ko-fi.com/renasarenas",
+    ];
+    let ok = PERMITIDAS.iter().any(|p| url == *p || url.starts_with(&format!("{p}/")));
+    if !ok || url.chars().any(|c| c.is_whitespace() || c == '"' || c == '&' || c == '^' || c == '|') {
+        return Err("enlace no permitido".into());
+    }
+    #[cfg(target_os = "windows")]
+    let r = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn();
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg(&url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(&url).spawn();
+    r.map(|_| ()).map_err(|e| e.to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![load_library, scan_library])
+        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, open_link])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Groma");
 }
