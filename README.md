@@ -1,26 +1,58 @@
-# Groma
+<p align="center">
+  <a href="https://github.com/renasarenasalt/cardomen"><img src="docs/images/app-cardomen.png" alt="Cardomen" width="64" height="64"></a>
+&nbsp;&nbsp;
+  <a href="https://github.com/renasarenasalt/groma"><img src="docs/images/app-groma.png" alt="Groma" width="64" height="64"></a>
+&nbsp;&nbsp;
+  <a href="https://github.com/renasarenasalt/seetun"><img src="docs/images/app-seetun.png" alt="Seetun" width="64" height="64"></a>
+&nbsp;&nbsp;
+  <a href="https://ko-fi.com/renasarenas"><img src="docs/images/app-kofi.png" alt="Ko-fi" width="64" height="64"></a>
+</p>
 
-Una app de música para tu biblioteca local, con el lenguaje visual de Gravity Pocket: cristal que refracta, gravedad que jala la luz y los colores de cada álbum.
+<p align="center">
+  <img src="docs/images/tocadiscos-agujero-negro.jpg" alt="Groma. Tus MP3 de 2009 merecían algo mejor." width="100%">
+</p>
 
-Corre en Windows, macOS y Linux con [Tauri 2](https://tauri.app). Android viene después.
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/tocadiscos-frente.jpg" alt="La nube no aguantó el peso." width="100%"></td>
+    <td width="33%"><img src="docs/images/tocadiscos-arriba.jpg" alt="Ninguna nube. Solo gravedad." width="100%"></td>
+    <td width="33%"><img src="docs/images/tocadiscos-brazo.jpg" alt="Cero algoritmos. Tus gustos ya son bastante raros." width="100%"></td>
+  </tr>
+</table>
+
+Groma es una app de música para la biblioteca que ya tienes. Lee tus carpetas, recuerda lo que ya leyó y lo reproduce con el cristal y la gravedad de Gravity Pocket. Sin nube: tu música se queda en tu equipo.
+
+Hecho por [renas](https://github.com/renasarenasalt). Hecho con Tauri 2 y Rust. Para Windows, macOS y Linux.
+
+## Tu música tiene peso
+
+Groma no sube nada, no te recomienda lo que otros escuchan y no te pide una cuenta. Abre tus archivos donde estén y los trata con cuidado: cada álbum tiñe la interfaz con sus propios colores, y la luz se dobla hacia lo que tocas.
 
 ## Qué hace
 
-- Lee tus carpetas de música, discos externos y carpetas compartidas en la red (SMB).
-- Recuerda la biblioteca en `library.json` y solo vuelve a leer lo que cambió.
-- Lee las etiquetas con [lofty](https://crates.io/crates/lofty): título, artista, álbum, género, año, pista, BPM, tono, letra y portada.
-- Reproduce los archivos directamente desde tu disco, sin copiarlos.
+- **Tu música, de donde esté:** carpetas del equipo, discos externos y carpetas compartidas en la red (SMB).
+- **Memoria de la biblioteca:** al abrir, todo aparece al instante y solo se vuelve a leer lo nuevo o lo que cambió.
+- **Etiquetas completas:** título, artista, álbum, género, año, pista, BPM, tono, letra y portada, del archivo o de la imagen de la carpeta.
+- **Inicio que es tuyo:** sigue escuchando, tus mixes, lo más escuchado y tu biblioteca por favoritas, canciones, álbumes, artistas, géneros y carpetas.
+- **Pocket Glass:** el reproductor y los botones son cristal que refracta, con los colores del álbum que suena.
+- **Mantener presionado:** un agujero negro abre las opciones avanzadas de álbumes, canciones, mixes y artistas.
+- **Sonando en grande:** lo que sigue, la letra guardada en el archivo y la información de la canción.
+- **Ajustes con calma:** reducir movimiento, gravedad y cristal, más contraste, letras grandes y un modo ligero.
 
-## Estructura
+## Descargar
 
-| Carpeta | Qué hay |
-|---|---|
-| `ui/` | La interfaz: `index.html`, `groma.css`, `groma.js`, fuentes y `vendor/` |
-| `src-tauri/` | El lado nativo en Rust: lectura de carpetas, etiquetas y memoria de la biblioteca |
-| `src-tauri/icons/` | El icono Peso de luz en todos los tamaños |
-| `.github/workflows/release.yml` | Compila los instaladores y crea el release al subir una etiqueta `v*` |
+Los instaladores están en la [última versión](https://github.com/renasarenasalt/groma/releases/latest).
 
-La interfaz también abre sola en un navegador, con una biblioteca de ejemplo.
+| Sistema | Archivo | Para quién |
+|---|---|---|
+| Windows 10 y 11 (64 bits) | `x64-setup.exe` | La opción recomendada para Windows |
+| Windows 10 y 11 (64 bits) | `x64_en-US.msi` | Si prefieres un instalador MSI |
+| macOS 11 o más nuevo | `universal.dmg` | Intel y Apple Silicon |
+| Linux, casi cualquier distribución | `amd64.AppImage` | Se abre sin instalar |
+| Linux Debian y Ubuntu | `amd64.deb` | Para instalar con apt |
+| Linux Fedora y openSUSE | `x86_64.rpm` | Para instalar con dnf |
+
+La app todavía no está firmada. En Windows, si SmartScreen avisa, toca "Más información" y luego "Ejecutar de todas formas". En macOS, la primera vez haz clic derecho en Groma, elige Abrir y confirma.
 
 ## Compilar en tu equipo
 
@@ -32,14 +64,20 @@ npm run dev     # abre Groma con recarga en vivo
 npm run build   # crea los instaladores en src-tauri/target/release/bundle
 ```
 
-## Publicar una versión
+| Carpeta | Qué hay |
+|---|---|
+| `ui/` | La interfaz: `index.html`, `groma.css`, `groma.js` y las fuentes |
+| `src-tauri/` | El lado nativo en Rust: lectura de carpetas, etiquetas y memoria de la biblioteca |
+| `native-windows/` | Una versión nativa de Windows en WinUI 3, en pruebas |
+| `.github/workflows/` | Compila los instaladores y crea el release al subir una etiqueta `v*` |
 
-1. Cambia la versión en `package.json`, `src-tauri/tauri.conf.json` y `src-tauri/Cargo.toml`.
-2. Actualiza `RELEASE_NOTES.md`.
-3. Sube una etiqueta: `git tag v0.1.1 && git push origin v0.1.1`.
+Para publicar una versión: cambia la versión en `package.json`, `src-tauri/tauri.conf.json` y `src-tauri/Cargo.toml`, actualiza `RELEASE_NOTES.md` y sube una etiqueta, por ejemplo `git tag v0.3.0 && git push origin v0.3.0`.
 
-El workflow arma los instaladores de Windows, macOS y Linux y los adjunta al release.
+## Lo que viene
+
+Navidrome y OpenSubsonic como fuente, traer playlists de otros servicios, letras en línea, el modo claro y la versión de Android.
 
 ## Créditos
 
-Fuentes Inter, Unbounded y Cinzel con licencia SIL Open Font License. Lector de etiquetas del navegador: jsmediatags (BSD-3). Datos de música: MusicBrainz.
+Fuentes Inter, Unbounded y Cinzel con licencia SIL Open Font License. Datos de música: MusicBrainz y Wikipedia.
+
