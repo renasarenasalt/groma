@@ -1,0 +1,43 @@
+name: Compilar Groma nativa para Windows
+
+on:
+  push:
+    branches: [main]
+    paths: ['native-windows/**', '.github/workflows/native-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Compilar
+        run: dotnet publish native-windows/Groma.Windows/Groma.Windows.csproj -c Release -r win-x64 -p:Platform=x64 -o out
+
+      - name: Empaquetar
+        shell: pwsh
+        run: Compress-Archive -Path out\* -DestinationPath Groma-Windows-nativa-0.1.0.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Groma-Windows-nativa
+          path: Groma-Windows-nativa-0.1.0.zip
+
+      - name: Adjuntar al release v0.1.0 si ya existe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v0.1.0 >/dev/null 2>&1; then
+            gh release upload v0.1.0 Groma-Windows-nativa-0.1.0.zip --clobber
+          else
+            echo "Todavía no hay release v0.1.0; el .zip queda en los artefactos de esta ejecución."
+          fi
