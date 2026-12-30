@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Groma mini</title><link rel="stylesheet" href="mini.css"></head>
+<body>
+  <div class="mini" id="mini" data-tauri-drag-region>
+    <div class="behind" id="behind" aria-hidden="true"></div>
+    <i class="grain" aria-hidden="true"></i>
+    <div class="art" id="art" data-tauri-drag-region></div>
+    <div class="meta" data-tauri-drag-region><b id="t" data-tauri-drag-region>Nada sonando</b><span id="a" data-tauri-drag-region></span></div>
+    <div class="ctl">
+      <button id="prev" aria-label="Anterior"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zm3.5 7L19 5v14z"/></svg></button>
+      <button id="pp" class="pp" aria-label="Reproducir"><svg viewBox="0 0 24 24" fill="currentColor"><path id="ppi" d="M8 5v14l11-7z"/></svg></button>
+      <button id="next" aria-label="Siguiente"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5l9.5 7L5 19z"/></svg></button>
+    </div>
+    <div class="prog"><i id="bar"></i></div>
+    <i class="line" id="line" aria-hidden="true"></i>
+    <button class="x" id="x" aria-label="Cerrar el mini reproductor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <script src="mini.js"></script>
+</body></html>
