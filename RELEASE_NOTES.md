@@ -6,6 +6,9 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **Un clic para reproducir:** las canciones empiezan con un clic. Ctrl y Shift siguen disponibles para seleccionar varias.
+- **Abrir en carpeta:** el menú contextual de canciones, álbumes y artistas puede mostrar el archivo en el explorador del sistema.
+
 - **Reanudación más estable:** el arranque y el frenado del audio ya no dependen de la animación de pantalla, que puede pararse al minimizar Groma. Si el audio falla, ahora verás el error y el estado de carga.
 
 - **El disco frena y arranca:** al pausar, la música baja de velocidad y de tono junto con el vinilo hasta quedarse quieta, como un tocadiscos. Al dar play arranca desde abajo hasta sonar normal. Solo cambia cómo Groma reproduce: tus archivos no se tocan.
