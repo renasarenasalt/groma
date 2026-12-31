@@ -6,6 +6,8 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **Reanudación más estable:** el arranque y el frenado del audio ya no dependen de la animación de pantalla, que puede pararse al minimizar Groma. Si el audio falla, ahora verás el error y el estado de carga.
+
 - **El disco frena y arranca:** al pausar, la música baja de velocidad y de tono junto con el vinilo hasta quedarse quieta, como un tocadiscos. Al dar play arranca desde abajo hasta sonar normal. Solo cambia cómo Groma reproduce: tus archivos no se tocan.
 - **Gira a 33 1/3:** el vinilo gira a la velocidad de un plato de verdad, así los discos especiales se ven como en el tocadiscos.
 - **Se puede apagar:** Ajustes, Reproducción, El disco frena y arranca.
