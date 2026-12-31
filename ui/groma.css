@@ -1127,6 +1127,17 @@ svg.isle-neck path { fill: rgba(16,16,20,.86); }
 /* Tu mix y los demás botones de cristal sobre ese color: el mismo cristal, un poco más oscuro para que el texto blanco se lea */
 .glow-bright .page > .bar .pill.glass:not(.pri), .glow-bright .mosshero .pill.glass:not(.pri) { background: linear-gradient(180deg, rgba(16,16,20,.38), rgba(10,10,14,.48)) !important; }
 
+/* Acerca de: los íconos de las apps de Renas, como en sus README, y los créditos como enlaces */
+.about .apps { display: flex; flex-wrap: wrap; gap: 16px; margin: 16px 0 24px; }
+.about .appl { display: grid; justify-items: center; gap: 8px; width: 72px; padding: 0; background: none; border: 0; color: var(--dim); font: 500 12px/1.3 var(--font); cursor: pointer; }
+.about .appl img, .about .appl .gh { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; transition: transform .25s var(--ease-out); }
+.about .appl .gh { background: #f4f4f6; color: #0b0b0e; } .about .appl .gh .ghm svg { width: 30px; height: 30px; display: block; }
+.about .appl:hover img, .about .appl:hover .gh { transform: translateY(-2px) scale(1.04); } .about .appl:hover { color: var(--text); }
+.about .credits { margin-top: 8px; font-size: 12px; color: var(--dim); }
+.about .credits a { color: var(--text); text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+.about .srclink { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 0; background: none; border: 0; color: var(--dim); font: 500 12px/1.3 var(--font); cursor: pointer; }
+.about .srclink:hover { color: var(--text); } .about .srclink .ghm svg { width: 16px; height: 16px; display: block; }
+
 
   /* ---------- Bienvenida ---------- */
   .ob { position: absolute; inset: 0; z-index: 60; background: radial-gradient(70% 55% at 50% 42%, #151518, #0b0b0e 70%); color: #f4f4f6; font-family: var(--font); container-type: inline-size; overflow: hidden; }
@@ -1151,7 +1162,7 @@ svg.isle-neck path { fill: rgba(16,16,20,.86); }
   .ob-steps i { position: absolute; display: block; top: 4px; width: 6px; height: 6px; border-radius: 50%; background: rgba(244,244,246,.22); transition: transform .5s cubic-bezier(.3,1.5,.45,1); }
   .ob-steps i.pull { transform: scale(1.35); }
   .ob-steps b { position: absolute; display: block; top: 2px; left: 0; width: 10px; height: 10px; border-radius: 50%; background: #f4f4f6; transition: left .62s cubic-bezier(.5,0,.25,1.25), width .62s; }
-  .ob-mark { width: 120px; height: 120px; margin: 0 auto 10px; display: block; }
+  .ob-mark { width: 120px; height: 120px; margin: 0 auto 10px; display: block; object-fit: contain; transform-origin: 50% 60%; animation: obgive 1.1s ease .25s both; }
   .ob-mark .disc { transform-origin: 32px 30px; animation: obfall 1.1s cubic-bezier(.3,0,.25,1) .25s both; }
   .ob-mark .pocket { animation: obgive 1.1s ease .25s both; transform-origin: 32px 30px; }
   .ob-mark .prism { opacity: 0; transform-origin: 32px 30px; animation: obgive 1.1s ease .25s both, obglint 1.6s ease .78s both; }

@@ -506,8 +506,9 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, open_link, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
+        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, open_link, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Groma");
 }
@@ -811,6 +812,26 @@ async fn toggle_mini(app: AppHandle) -> Result<bool, String> {
     let _ = w.set_focus();
     Ok(true)
 }
+// ---------- actualizaciones: Groma pregunta a los releases de GitHub si hay una versión nueva ----------
+// Solo descarga e instala cuando tú lo confirmas. El instalador viene firmado y Groma revisa la firma antes de abrirlo.
+#[tauri::command]
+async fn update_check(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let up = app.updater().map_err(|e| e.to_string())?;
+    match up.check().await.map_err(|e| e.to_string())? {
+        Some(u) => Ok(Some(serde_json::json!({ "version": u.version, "notes": u.body, "current": u.current_version }))),
+        None => Ok(None),
+    }
+}
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let up = app.updater().map_err(|e| e.to_string())?;
+    let Some(u) = up.check().await.map_err(|e| e.to_string())? else { return Err("Ya tienes la versión más nueva.".into()) };
+    u.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    app.restart();
+}
+
 // El mini reproductor crece o se encoge hacia arriba: el borde de abajo queda donde lo dejaste.
 // Solo cambia el alto de su propia ventana; si tú la agrandaste a mano (vista alta), no la toca.
 #[tauri::command]

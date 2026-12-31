@@ -4,6 +4,14 @@ Groma es una app de música para la música que ya tienes: lee tus carpetas, rec
 
 Esta es una versión de prueba.
 
+## Lo nuevo en esta versión
+
+- **Ícono nuevo:** la cápsula sin el vinilo, con el color difuminado abajo.
+- **Se actualiza sola:** al abrir, Groma revisa si hay una versión nueva y te pregunta antes de instalarla. También puedes buscarla en Ajustes, Acerca de. Las actualizaciones vienen firmadas y Groma revisa la firma antes de instalar.
+- **Acerca de:** Ko-fi, GitHub, Cardomen y Seetun como íconos con enlace, y los créditos como enlaces.
+- **La isla de letra vuelve** al cerrar Sonando, sin tener que cambiar de canción.
+- **Texto legible** sobre portadas de colores claros.
+
 ## Qué incluye
 
 **Tu biblioteca**

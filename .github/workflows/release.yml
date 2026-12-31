@@ -60,10 +60,14 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # la llave que firma las actualizaciones vive solo en los secretos del repo, nunca en el código
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: v__VERSION__
           releaseName: 'Groma v__VERSION__'
           releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
-          prerelease: true
-          args: ${{ matrix.args }}
+          prerelease: false
+          includeUpdaterJson: true
+          args: '${{ matrix.args }} --config {"bundle":{"createUpdaterArtifacts":true}}'
