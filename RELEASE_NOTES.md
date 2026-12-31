@@ -6,6 +6,9 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **Miniaturas que se conservan:** Groma guarda copias pequeñas de las portadas en su caché local y las reutiliza al abrir. Si cambia la imagen original, vuelve a generar la miniatura.
+
+
 - **Abrir en carpeta corregido:** ahora abre directamente la carpeta que contiene la canción elegida desde el menú contextual.
 
 

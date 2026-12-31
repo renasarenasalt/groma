@@ -502,6 +502,44 @@ fn open_link(url: String) -> Result<(), String> {
 
 /// Muestra el archivo de música en el administrador de archivos del sistema.
 #[tauri::command]
+fn thumbnail_cache_paths(app: &AppHandle, path: &str, size: u32) -> Result<(PathBuf, PathBuf, String), String> {
+    if size != 320 && size != 720 { return Err("tamaño de miniatura no válido".into()); }
+    let source = Path::new(path);
+    let meta = fs::metadata(source).map_err(|e| e.to_string())?;
+    if !meta.is_file() { return Err("portada no válida".into()); }
+    let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+    let mut key = DefaultHasher::new();
+    path.hash(&mut key); size.hash(&mut key);
+    let stem = format!("thumb-{:016x}", key.finish());
+    let dir = covers_dir(app)?;
+    let image = dir.join(format!("{stem}.webp"));
+    let stamp = dir.join(format!("{stem}.stamp"));
+    Ok((image, stamp, format!("{}:{modified}", meta.len())))
+}
+
+/// Lee una miniatura WebP persistida si el archivo de portada no cambió.
+#[tauri::command]
+fn read_cover_thumbnail(app: AppHandle, path: String, size: u32) -> Result<Vec<u8>, String> {
+    let (image, stamp, signature) = thumbnail_cache_paths(&app, &path, size)?;
+    if fs::read_to_string(stamp).ok().as_deref() != Some(signature.as_str()) { return Ok(Vec::new()); }
+    fs::read(image).or_else(|_| Ok(Vec::new()))
+}
+
+/// Persiste en la caché de Groma la miniatura WebP ya reducida por la interfaz.
+#[tauri::command]
+fn write_cover_thumbnail(app: AppHandle, path: String, size: u32, bytes: Vec<u8>) -> Result<(), String> {
+    if bytes.len() > 8_000_000 || bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+        return Err("miniatura WebP no válida".into());
+    }
+    let (image, stamp, signature) = thumbnail_cache_paths(&app, &path, size)?;
+    let image_tmp = image.with_extension("webp.tmp");
+    fs::write(&image_tmp, bytes).map_err(|e| e.to_string())?;
+    fs::rename(&image_tmp, &image).map_err(|e| e.to_string())?;
+    let stamp_tmp = stamp.with_extension("stamp.tmp");
+    fs::write(&stamp_tmp, signature).map_err(|e| e.to_string())?;
+    fs::rename(&stamp_tmp, &stamp).map_err(|e| e.to_string())
+}
+
 fn reveal_in_folder(path: String) -> Result<(), String> {
     let target = Path::new(&path);
     if !target.is_file() {
@@ -524,7 +562,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
+        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Groma");
 }

@@ -1133,18 +1133,31 @@ async function shrink(blob, size) {
     const c = document.createElement('canvas'); const r = s / Math.max(bm.width, bm.height); c.width = Math.round(bm.width * r); c.height = Math.round(bm.height * r);
     const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bm, 0, 0, c.width, c.height); bm.close && bm.close();
     const out = await new Promise(res => c.toBlob(res, 'image/webp', 0.86));
-    return out ? URL.createObjectURL(out) : null;
+    return out || null;
   } catch (e) { return null; }
 }
 function fetchCover(p) {
   if (!HAS) return Promise.resolve(new Blob([]));
   return invoke('read_cover', { path: p }).then(buf => new Blob([buf]));
 }
+async function cachedCover(p, size) {
+  if (HAS) {
+    try {
+      const bytes = await invoke('read_cover_thumbnail', { path: p, size });
+      if (bytes && bytes.length) return new Blob([bytes], { type: 'image/webp' });
+    } catch (e) {}
+  }
+  const thumbnail = await fetchCover(p).then(b => shrink(b, size));
+  if (thumbnail && HAS) {
+    try { const bytes = Array.from(new Uint8Array(await thumbnail.arrayBuffer())); await invoke('write_cover_thumbnail', { path: p, size, bytes }); } catch (e) {}
+  }
+  return thumbnail;
+}
 function coverURL(p, big) {
   if (!p) return Promise.resolve(null);
-  const M = big ? COVBIG : COV;
+  const M = big ? COVBIG : COV, size = big ? 720 : 320;
   if (!M.has(p)) {
-    M.set(p, new Promise(res => { covQ.push(() => fetchCover(p).then(b => shrink(b, big ? 720 : 320)).then(res, () => res(null))); covRun(); }));
+    M.set(p, new Promise(res => { covQ.push(() => cachedCover(p, size).then(b => res(b ? URL.createObjectURL(b) : null), () => res(null))); covRun(); }));
     if (big && COVBIG.size > ({ Pocas: 10, Normal: 24, Muchas: 80 }[S.cache] || 24)) { const k = COVBIG.keys().next().value; COVBIG.get(k).then(u => u && URL.revokeObjectURL(u)); COVBIG.delete(k); }
   }
   return M.get(p);
