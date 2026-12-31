@@ -6,8 +6,13 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **El disco frena y arranca:** al pausar, la música baja de velocidad y de tono junto con el vinilo hasta quedarse quieta, como un tocadiscos. Al dar play arranca desde abajo hasta sonar normal. Solo cambia cómo Groma reproduce: tus archivos no se tocan.
+- **Gira a 33 1/3:** el vinilo gira a la velocidad de un plato de verdad, así los discos especiales se ven como en el tocadiscos.
+- **Se puede apagar:** Ajustes, Reproducción, El disco frena y arranca.
+
+## Lo que trajo la 0.3.40
+
 - **El ícono nuevo, también por dentro:** el menú, el botón de la cápsula y los botones Groma usan la cápsula sin vinilo.
-- **Llega sola:** si ya tienes la 0.3.39, Groma te avisa de esta versión y la instala cuando le dices que sí.
 
 ## Lo que trajo la 0.3.39
 

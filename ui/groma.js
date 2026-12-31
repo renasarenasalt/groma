@@ -430,6 +430,8 @@ const GRAV = (() => {
     spins.forEach(o => {
       if (!o.el.isConnected) { spins.delete(o); return; }
       const goal = !reduce() && o.on() ? o.rpm * 6 : 0;            // grados por segundo
+      // mientras frena o arranca con la música, el disco gira justo a la velocidad del sonido
+      if (o.live && typeof TT === 'object' && TT.mode && o.live()) { o.w = o.rpm * 6 * TT.rate; o.a = (o.a + o.w * dt) % 360; o.el.style.rotate = o.a.toFixed(2) + 'deg'; any = true; return; }
       // arranca con inercia en ~1 s; al pausar frena parejo, como un plato real, y queda quieto en ~1,3 s
       if (goal > o.w) o.w += (goal - o.w) * Math.min(1, dt * 2.2);
       else o.w = Math.max(goal, o.w - (o.rpm * 6 / 1.3) * dt);
@@ -438,7 +440,7 @@ const GRAV = (() => {
     });
     if (any) sraf = requestAnimationFrame(spinLoop); else { sraf = 0; slast = 0; }
   }
-  function spin(el, on, rpm = 11) { if (el._spin) return el._spin; const o = { el, on, rpm, w: 0, a: 0 }; spins.add(o); el._spin = o; kickSpin(); return o; }
+  function spin(el, on, rpm = 11, live) { if (el._spin) return el._spin; const o = { el, on, rpm, live, w: 0, a: 0 }; spins.add(o); el._spin = o; kickSpin(); return o; }
   function kickSpin() { if (!sraf) sraf = requestAnimationFrame(spinLoop); }
   return { spin, kickSpin, palette, aura, glass, pull, drop, pinch, snap, lens, hold, wordmark, refit, ok, warp, headHole, liquid, liquidGroup };
 })();
@@ -1271,7 +1273,37 @@ function countPlay() {
   const d = deck.duration || t.d; if (!d || deck.currentTime < Math.min(30, d * 0.5)) return;
   P.counted = true; PC[t.path] = (PC[t.path] || 0) + 1; HIST.unshift([t.path, Date.now()]); if (HIST.length > 600) HIST.length = 600; savePC();
 }
-function toggle() { if (P.pos < 0) { if (LIB.tracks.length) playList(LIB.order, 0, true); return; } if (deck.paused) deck.play().catch(() => {}); else deck.pause(); }
+function toggle() { if (P.pos < 0) { if (LIB.tracks.length) playList(LIB.order, 0, true); return; } if (deck.paused || TT.mode === 'stop') ttPlay(); else ttPause(); }
+// tornamesa: al pausar, el disco y la música frenan juntos hasta quedarse quietos; al dar play arrancan desde abajo.
+// Solo cambia la velocidad a la que Groma lee la canción: el archivo no se toca.
+const TT = { rate: 1, raf: 0, mode: null };
+const ttOn = () => S.turntable !== false && !document.documentElement.classList.contains('reduce');
+const ttPitch = (d, keep) => { try { d.preservesPitch = keep; d.webkitPreservesPitch = keep; } catch (e) {} };
+function ttRun(mode, done) {
+  cancelAnimationFrame(TT.raf); const d = deck, dur = mode === 'stop' ? 1100 : 750, r0 = TT.rate, t0 = performance.now(); TT.mode = mode; ttPitch(d, false);
+  const end = () => { TT.raf = 0; TT.mode = null; if (mode === 'start' || d !== deck) { TT.rate = 1; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true); if (!fading && d === deck) d.volume = vol(); } done && done(d); };
+  const step = now => {
+    const u = Math.min(1, (now - t0) / dur);
+    // al soltar el motor frena rápido y se arrastra al final; al arrancar sube deformado y llega a su velocidad
+    const r = mode === 'stop' ? r0 * Math.pow(1 - u, 1.35) : r0 + (1 - r0) * (1 - Math.pow(1 - u, 2.4));
+    TT.rate = r; try { d.playbackRate = Math.max(.0625, r); } catch (e) {}
+    if (!fading) d.volume = vol() * Math.pow(Math.min(1, r * 3), .8);
+    GRAV.kickSpin();
+    if (u < 1 && d === deck) TT.raf = requestAnimationFrame(step); else end();
+  };
+  TT.raf = requestAnimationFrame(step);
+}
+function ttPause() {
+  if (!ttOn() || deck.paused) { deck.pause(); return; }
+  P.playing = false; uiPlay();
+  ttRun('stop', d => { if (d !== deck) return; d.pause(); TT.rate = 0; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true); if (!fading) d.volume = vol(); });
+}
+function ttPlay() {
+  if (!ttOn()) { deck.play().catch(() => {}); return; }
+  const d = deck; if (TT.mode !== 'stop') TT.rate = 0;
+  ttPitch(d, false); try { d.playbackRate = Math.max(.0625, TT.rate); } catch (e) {} if (!fading) d.volume = 0;
+  const pr = d.play(); if (pr && pr.catch) pr.catch(() => {}); P.playing = true; uiPlay(); ttRun('start');
+}
 function setShuffle(on) {
   P.shuffle = on;
   if (P.pos >= 0) {
@@ -1332,7 +1364,7 @@ function uiTrack() {
   const disc = h('i', { class: 'pdisc', 'aria-hidden': 'true' }, h('span')); art.append(disc);
   const label = () => coverURL(al.cover).then(u => { const sp = disc.querySelector('span'); if (!sp || curT() !== t) return; if (disc.classList.contains('real') || disc.classList.contains('photo')) { sp.style.backgroundImage = ''; return; } if (u) { sp.style.backgroundImage = `url("${u}")`; sp.style.backgroundSize = 'cover'; } });
   const paintV = v => { if (curT() !== t) return; setVinyl(disc, v, al); label(); };
-  paintV(WEB.peekVinyl(al)); label(); GRAV.spin(disc, () => P.playing, 10);
+  paintV(WEB.peekVinyl(al)); label(); GRAV.spin(disc, () => P.playing, 33.3, () => true);
   $('rTitle').textContent = t.t; $('rArtist').textContent = `${shortArtists(t.a)} · ${al.t}`;
   const rc = $('rCover'); rc.replaceChildren(coverBox('ph-wrap', null, al.t)); coverURL(al.cover, true).then(u => { if (u && curT() === t) rc.replaceChildren(h('img', { src: u, alt: '' })); });
   RLYR.load(t); ISLE.load(t);
@@ -1368,7 +1400,7 @@ $('pArtist').addEventListener('click', () => { const t = curT(); t && go({ v: 'a
 setInterval(() => { if (P.playing) uiTime(); }, 250);
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
-  try { ms.setActionHandler('play', () => deck.play()); ms.setActionHandler('pause', () => deck.pause()); ms.setActionHandler('nexttrack', () => next(false)); ms.setActionHandler('previoustrack', prev); ms.setActionHandler('seekto', e => { deck.currentTime = e.seekTime; }); } catch (e) {}
+  try { ms.setActionHandler('play', () => ttPlay()); ms.setActionHandler('pause', () => ttPause()); ms.setActionHandler('nexttrack', () => next(false)); ms.setActionHandler('previoustrack', prev); ms.setActionHandler('seekto', e => { deck.currentTime = e.seekTime; }); } catch (e) {}
 }
 
 // el color de la portada: la gota bajo Groma y la línea fina de la cápsula
@@ -2043,7 +2075,7 @@ function vAlbum(st) {
   if (al.cover) coverURL(al.cover).then(u => { if (u) disc.style.setProperty('--art', `url("${u}")`); });
   const art = h('div', { class: 'vart peek', 'data-al': al.i }, disc, coverBox('cv', al.cover, al.t, true));
   // el disco gira solo si suena este álbum, y frena con peso al pausar
-  GRAV.spin(disc, () => P.playing && !!curT() && curT().al === al.i, 9);
+  GRAV.spin(disc, () => P.playing && !!curT() && curT().al === al.i, 33.3, () => !!curT() && curT().al === al.i);
   const hero = h('div', { class: 'hero' }, art, h('div', null, h('p', { class: 'k' }, 'Álbum'), h('h1', { class: 'title' }, al.t),
     h('p', { class: 'sub' }, h('a', { onclick: () => go({ v: 'artist', k: r.key }) }, al.a), [al.y || null, plural(al.tracks.length, 'canción', 'canciones'), fmtLong(al.d), al.g].filter(Boolean).map(x => `, ${x}`).join(''))));
   page.append(hero);
@@ -2579,7 +2611,7 @@ const NOW = (() => {
         h('div', { class: 'nbottom' }, vol2, h('div', { class: 'nright-btns' }, paneBtns, moreBtn))),
       h('div', { class: 'nright' }, lyr, infoP, upnext)));
   document.body.append(el);
-  GRAV.spin(disc, () => P.playing && open, 10);
+  GRAV.spin(disc, () => P.playing && open, 33.3, () => open);
   GRAV.liquidGroup(paneBtns, 'x'); GRAV.glass(paneBtns, .8); GRAV.glass(moreBtn, .8); GRAV.pull(moreBtn, 3);
   function setPane(k) { S.nowPane = k; saveS(); paneBtns.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PANES[i][0] === k))); glide(paint); }
   // al cambiar de vista, los controles no saltan: se deslizan desde donde estaban, y lo que aparece entra con un fundido
@@ -2968,9 +3000,9 @@ window.addEventListener('mousedown', e => { if (e.button === 3 || e.button === 4
 })();
 
 /* ---------- Ajustes: una ventana aparte con sus secciones; todo se guarda al momento ---------- */
-const VERSION = { v: '0.3.40' };
+const VERSION = { v: '0.3.41' };
 if (HAS && TAURI.app && TAURI.app.getVersion) TAURI.app.getVersion().then(v => VERSION.v = v).catch(() => {});
-Object.entries({ autoUpdate: true, isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
+Object.entries({ turntable: true, autoUpdate: true, isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
 function applyLook() {
   const de = document.documentElement;
   de.classList.toggle('lite', !!S.lite); de.classList.toggle('reduce', !!S.reduce); de.classList.toggle('contrast', !!S.contrast); de.classList.toggle('big', !!S.bigUi); de.classList.toggle('noflash', !!S.flash); de.classList.toggle('mono-ui', !S.albumColors); de.classList.toggle('caps-big', !!S.captions);
@@ -3028,6 +3060,7 @@ function openSettings(sec) {
       body.append(h('h4', null, 'Reproducción'));
       body.append(optSw('xfade', 'Fundido cruzado', 'Una canción entra mientras la otra se va.'));
       body.append(optRange('fade', 'Duración del fundido', null, 1, 12, 1, ' s'));
+      body.append(optSw('turntable', 'El disco frena y arranca', 'Al pausar, la música baja de velocidad con el vinilo hasta quedarse quieta. Al dar play, arranca desde abajo hasta sonar normal.'));
       body.append(optSw('gapless', 'Sin silencio entre canciones', 'Para discos que se oyen de corrido. La siguiente ya está cargada y entra justo al terminar.'));
       body.append(optSel('norm', 'Igualar volumen', 'Que todas las canciones suenen parecido de fuerte.', ['Sin cambios', 'Suave'], () => FX.apply()));
       body.append(optSel('eq', 'Ecualizador', null, Object.keys(FX.EQ), () => FX.apply()));
@@ -3958,6 +3991,14 @@ const DUPES = (() => {
 
   /* ---------- Novedades: la primera vez que abres una versión nueva ---------- */
   const NOTES = {
+    '0.3.41': {
+      title: 'El disco frena y arranca',
+      items: [
+        ['list', 'Como un tocadiscos', 'Al pausar, la música baja de velocidad y de tono junto con el vinilo hasta quedarse quieta. Al dar play, arranca desde abajo hasta sonar normal.'],
+        ['list', 'Gira a 33 1/3', 'El vinilo ahora gira a la velocidad de un tocadiscos de verdad, así los discos especiales se ven como en el plato.'],
+        ['list', 'Se puede apagar', 'Está en Ajustes, en Reproducción: El disco frena y arranca.']
+      ]
+    },
     '0.3.40': {
       title: 'El ícono nuevo, también por dentro',
       items: [
