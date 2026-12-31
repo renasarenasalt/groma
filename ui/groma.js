@@ -1299,10 +1299,20 @@ function ttPause() {
   ttRun('stop', d => { if (d !== deck) return; d.pause(); TT.rate = 0; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true); if (!fading) d.volume = vol(); });
 }
 function ttPlay() {
-  if (!ttOn()) { deck.play().catch(() => {}); return; }
-  const d = deck; if (TT.mode !== 'stop') TT.rate = 0;
+  const d = deck;
+  const failed = () => {
+    if (d !== deck || !d.paused) return;
+    if (TT.mode === 'start') { cancelAnimationFrame(TT.raf); TT.raf = 0; TT.mode = null; }
+    TT.rate = 0; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true);
+    if (!fading) d.volume = vol();
+    P.playing = false; uiPlay();
+    toast('No pude reanudar la música. Intenta reproducir otra vez.');
+  };
+  if (!ttOn()) { const pr = d.play(); if (pr && pr.catch) pr.catch(failed); return; }
+  if (TT.mode !== 'stop') TT.rate = 0;
   ttPitch(d, false); try { d.playbackRate = Math.max(.0625, TT.rate); } catch (e) {} if (!fading) d.volume = 0;
-  const pr = d.play(); if (pr && pr.catch) pr.catch(() => {}); P.playing = true; uiPlay(); ttRun('start');
+  const pr = d.play(); if (pr && pr.catch) pr.catch(failed);
+  ttRun('start');
 }
 function setShuffle(on) {
   P.shuffle = on;
