@@ -6,6 +6,9 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **Abrir en carpeta corregido:** ahora abre directamente la carpeta que contiene la canción elegida desde el menú contextual.
+
+
 - **Un clic para reproducir:** las canciones empiezan con un clic. Ctrl y Shift siguen disponibles para seleccionar varias.
 - **Abrir en carpeta:** el menú contextual de canciones, álbumes y artistas puede mostrar el archivo en el explorador del sistema.
 

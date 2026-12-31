@@ -508,7 +508,7 @@ fn reveal_in_folder(path: String) -> Result<(), String> {
         return Err("archivo no encontrado".into());
     }
     #[cfg(target_os = "windows")]
-    let result = std::process::Command::new("explorer.exe").arg(format!("/select,{}", target.display())).spawn();
+    let result = std::process::Command::new("explorer.exe").arg(target.parent().unwrap_or(target)).spawn();
     #[cfg(target_os = "macos")]
     let result = std::process::Command::new("open").arg("-R").arg(target).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
