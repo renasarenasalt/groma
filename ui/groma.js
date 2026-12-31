@@ -38,7 +38,7 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
   pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>',
   shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h3c5 0 5 10 10 10h3M17 4l3 3-3 3M4 17h3c1.5 0 2.5-.9 3.3-2M17 14l3 3-3 3M13.7 9c.8-1.1 1.8-2 3.3-2h3"/></svg>',
-  groma: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 6.5h10a4.5 4.5 0 0 1 0 9c-1.7 0-2.9 3-5 3s-3.3-3-5-3a4.5 4.5 0 0 1 0-9z"/><circle cx="12" cy="12.6" r="2.6" fill="currentColor" stroke="none"/></svg>',
+  groma: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M7 6h10a4.75 4.75 0 0 1 0 9.5c-1.8 0-3 3.3-5 3.3s-3.2-3.3-5-3.3A4.75 4.75 0 0 1 7 6z"/></svg>',
   star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4l2.4 5 5.6.6-4.2 3.8 1.2 5.6L12 16.2 7 19l1.2-5.6L4 9.6l5.6-.6z"/></svg>',
   starOn: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4l2.4 5 5.6.6-4.2 3.8 1.2 5.6L12 16.2 7 19l1.2-5.6L4 9.6l5.6-.6z"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
@@ -2968,7 +2968,7 @@ window.addEventListener('mousedown', e => { if (e.button === 3 || e.button === 4
 })();
 
 /* ---------- Ajustes: una ventana aparte con sus secciones; todo se guarda al momento ---------- */
-const VERSION = { v: '0.3.39' };
+const VERSION = { v: '0.3.40' };
 if (HAS && TAURI.app && TAURI.app.getVersion) TAURI.app.getVersion().then(v => VERSION.v = v).catch(() => {});
 Object.entries({ autoUpdate: true, isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
 function applyLook() {
@@ -3958,6 +3958,13 @@ const DUPES = (() => {
 
   /* ---------- Novedades: la primera vez que abres una versión nueva ---------- */
   const NOTES = {
+    '0.3.40': {
+      title: 'El ícono nuevo, también por dentro',
+      items: [
+        ['list', 'Ícono de Groma', 'El menú, el botón de la cápsula y los botones Groma ahora usan la cápsula nueva, sin el vinilo.'],
+        ['list', 'Llegó sola', 'Esta es la primera versión que llega por la actualización automática.']
+      ]
+    },
     '0.3.39': {
       title: 'Ícono nuevo y se actualiza sola',
       items: [

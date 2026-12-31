@@ -6,6 +6,11 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **El ícono nuevo, también por dentro:** el menú, el botón de la cápsula y los botones Groma usan la cápsula sin vinilo.
+- **Llega sola:** si ya tienes la 0.3.39, Groma te avisa de esta versión y la instala cuando le dices que sí.
+
+## Lo que trajo la 0.3.39
+
 - **Ícono nuevo:** la cápsula sin el vinilo, con el color difuminado abajo.
 - **Se actualiza sola:** al abrir, Groma revisa si hay una versión nueva y te pregunta antes de instalarla. También puedes buscarla en Ajustes, Acerca de. Las actualizaciones vienen firmadas y Groma revisa la firma antes de instalar.
 - **Acerca de:** Ko-fi, GitHub, Cardomen y Seetun como íconos con enlace, y los créditos como enlaces.

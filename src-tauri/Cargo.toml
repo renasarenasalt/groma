@@ -1,6 +1,6 @@
 [package]
 name = "groma"
-version = "0.3.39"
+version = "0.3.40"
 description = "Groma: una app de música para tu biblioteca local"
 authors = ["Renas"]
 edition = "2021"

@@ -27,7 +27,7 @@
       <button data-act="unplayed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg><span class="lbl">Por escuchar</span></button>
       <button data-act="mix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 16l5-8 4 6 3-4 4 6"/></svg><span class="lbl">Tu mix</span></button>
       <button data-act="shuffle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h3c5 0 5 10 10 10h3M17 4l3 3-3 3M4 17h3c1.5 0 2.5-.9 3.3-2M17 14l3 3-3 3M13.7 9c.8-1.1 1.8-2 3.3-2h3"/></svg><span class="lbl">Canciones al azar</span></button>
-      <button data-act="groma"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 6.5h10a4.5 4.5 0 0 1 0 9c-1.7 0-2.9 3-5 3s-3.3-3-5-3a4.5 4.5 0 0 1 0-9z"/><circle cx="12" cy="12.6" r="2.6" fill="currentColor" stroke="none"/></svg><span class="lbl">Groma</span></button>
+      <button data-act="groma"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M7 6h10a4.75 4.75 0 0 1 0 9.5c-1.8 0-3 3.3-5 3.3s-3.2-3.3-5-3.3A4.75 4.75 0 0 1 7 6z"/></svg><span class="lbl">Groma</span></button>
     </nav>
     <div class="sh"><span>Playlists</span><button id="plAdd" aria-label="Nueva playlist"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button></div>
     <form class="newpl hide" id="newpl"><input id="plName" placeholder="Nombre de la playlist" maxlength="80" aria-label="Nombre de la playlist"></form>
@@ -60,7 +60,7 @@
         <button class="on-dot" id="rep" aria-label="Repetir" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" id="repIcon"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/></svg></button>
       </div>
       <div class="extra">
-        <button class="ibtn on-dot" id="gromaBtn" aria-label="Groma: seguir con el mismo género" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 6.5h10a4.5 4.5 0 0 1 0 9c-1.7 0-2.9 3-5 3s-3.3-3-5-3a4.5 4.5 0 0 1 0-9z"/><circle cx="12" cy="12.6" r="2.6" fill="currentColor" stroke="none"/></svg></button>
+        <button class="ibtn on-dot" id="gromaBtn" aria-label="Groma: seguir con el mismo género" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M7 6h10a4.75 4.75 0 0 1 0 9.5c-1.8 0-3 3.3-5 3.3s-3.2-3.3-5-3.3A4.75 4.75 0 0 1 7 6z"/></svg></button>
         <button class="ibtn" id="muteBtn" aria-label="Silenciar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7" id="volWave"/></svg></button>
         <div class="vol"><div class="track" id="vol" role="slider" aria-label="Volumen" tabindex="0"><i><b id="vFill" style="width:80%"></b></i></div></div>
         <button class="ibtn" id="miniBtn" aria-label="Mini reproductor fijo, siempre encima" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><rect x="11" y="11" width="8" height="6" rx="2" fill="currentColor" stroke="none"/></svg></button>
