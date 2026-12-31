@@ -1661,9 +1661,15 @@ let appGlowKey = null;
 const glowURL = p => /^(mix\/|data:)/.test(String(p)) ? Promise.resolve(p) : coverURL(p);
 function appGlow(coverPath) {
   const box = $('appGlow'); if (!box) return; const i = box.firstChild;
-  if (!coverPath || S.albumColors === false || !S.glow) { box.classList.add('off'); appGlowKey = null; return; }
+  if (!coverPath || S.albumColors === false || !S.glow) { box.classList.add('off'); appGlowKey = null; document.documentElement.classList.remove('glow-bright'); return; }
   box.classList.remove('off'); if (appGlowKey === coverPath) return; appGlowKey = coverPath;
-  glowURL(coverPath).then(u => u && GRAV.palette(u)).then(c => { if (c && appGlowKey === coverPath) GRAV.aura(i, c); });
+  glowURL(coverPath).then(u => u && GRAV.palette(u)).then(c => { if (c && appGlowKey === coverPath) { GRAV.aura(i, c); glowLight(c); } });
+}
+// si la portada da colores claros (amarillo, verde limón), el texto de apoyo sube de contraste para leerse sobre ellos
+function glowLight(c) {
+  const lum = hx => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hx || '').trim()); if (!m) return 0; const v = [0, 2, 4].map(k => parseInt(m[1].slice(k, k + 2), 16) / 255).map(x => x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+  const L = Math.max(...(c || []).slice(0, 3).map(lum), 0);
+  document.documentElement.classList.toggle('glow-bright', L > .2);
 }
 function glow(coverPath) {
   appGlow(coverPath);
@@ -2960,7 +2966,7 @@ window.addEventListener('mousedown', e => { if (e.button === 3 || e.button === 4
 })();
 
 /* ---------- Ajustes: una ventana aparte con sus secciones; todo se guarda al momento ---------- */
-const VERSION = { v: '0.3.37' };
+const VERSION = { v: '0.3.38' };
 if (HAS && TAURI.app && TAURI.app.getVersion) TAURI.app.getVersion().then(v => VERSION.v = v).catch(() => {});
 Object.entries({ isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
 function applyLook() {
@@ -3922,6 +3928,13 @@ const DUPES = (() => {
 
   /* ---------- Novedades: la primera vez que abres una versión nueva ---------- */
   const NOTES = {
+    '0.3.38': {
+      title: 'Se lee sobre cualquier color',
+      items: [
+        ['list', 'Texto claro sobre portadas claras', 'Cuando la portada pinta el fondo de amarillo o verde limón, el texto de apoyo de Inicio y de los mixes se aclara para leerse bien.'],
+        ['list', 'Botones que se leen', 'Tu mix y los demás botones de cristal se oscurecen un poco sobre esos colores.']
+      ]
+    },
     '0.3.37': {
       title: 'Isla de letra',
       items: [

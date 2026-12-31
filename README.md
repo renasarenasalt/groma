@@ -119,7 +119,7 @@ npm run build   # crea los instaladores en src-tauri/target/release/bundle
 | `native-windows/` | Una versión nativa de Windows en WinUI 3, en pruebas |
 | `.github/workflows/` | Compila los instaladores y crea el release al subir una etiqueta `v*` |
 
-Para publicar una versión: cambia la versión en `package.json`, `src-tauri/tauri.conf.json` y `src-tauri/Cargo.toml`, actualiza `RELEASE_NOTES.md` y sube una etiqueta, por ejemplo `git tag v0.3.37 && git push origin v0.3.37`.
+Para publicar una versión: cambia la versión en `package.json`, `src-tauri/tauri.conf.json` y `src-tauri/Cargo.toml`, actualiza `RELEASE_NOTES.md` y sube una etiqueta, por ejemplo `git tag v0.3.38 && git push origin v0.3.38`.
 
 ## Lo que viene
 

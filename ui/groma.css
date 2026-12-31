@@ -1120,6 +1120,13 @@ svg.isle-neck { position: absolute; inset: 0; width: 100%; height: 100%; z-index
 svg.isle-neck path { fill: rgba(16,16,20,.86); }
 .reduce .isle .dots i { animation: none; }
 
+/* ---------- texto de apoyo legible sobre colores claros de la portada (4.5:1 como mínimo) ----------
+   mismo texto, solo más claro y con una sombra suave pegada a las letras; sin cajas ni fondos nuevos */
+.glow-bright .page > .sub, .glow-bright .page .hero .sub, .glow-bright .keep .k, .glow-bright .keep .why, .glow-bright .keep .src, .glow-bright .keep .who, .glow-bright .mosshero .k, .glow-bright .mosstxt, .glow-bright .mossstats, .glow-bright .page h2 .more {
+  color: rgba(248,248,250,.92); text-shadow: 0 1px 2px rgba(0,0,0,.35), 0 0 18px rgba(0,0,0,.28); }
+/* Tu mix y los demás botones de cristal sobre ese color: el mismo cristal, un poco más oscuro para que el texto blanco se lea */
+.glow-bright .page > .bar .pill.glass:not(.pri), .glow-bright .mosshero .pill.glass:not(.pri) { background: linear-gradient(180deg, rgba(16,16,20,.38), rgba(10,10,14,.48)) !important; }
+
 
   /* ---------- Bienvenida ---------- */
   .ob { position: absolute; inset: 0; z-index: 60; background: radial-gradient(70% 55% at 50% 42%, #151518, #0b0b0e 70%); color: #f4f4f6; font-family: var(--font); container-type: inline-size; overflow: hidden; }
