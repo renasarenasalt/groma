@@ -1176,13 +1176,29 @@ const decks = [new Audio(), new Audio()]; let deck = decks[0]; let fading = null
 const other = () => decks[deck === decks[0] ? 1 : 0];
 const curT = () => LIB.tracks[P.items[P.pos]];
 const vol = () => (S.muted ? 0 : S.vol);
+function reportPlayError(d, error, action = 'reproducir') {
+  if (d !== deck || !d.paused) return;
+  P.playing = false; uiPlay();
+  const reason = error && (error.name || error.message) ? `${error.name || 'Error'}${error.message ? `: ${error.message}` : ''}` : 'error desconocido';
+  const media = d.error ? `; error de medio ${d.error.code}` : '';
+  const t = curT();
+  toast(`No pude ${action}${t ? ` "${t.t}"` : ''}: ${reason}${media} (readyState ${d.readyState}, networkState ${d.networkState}).`);
+}
 decks.forEach(d => {
   d.preload = 'auto';
   d.addEventListener('ended', () => { if (d !== deck) return; if (fading && performance.now() - fading.t0 > fading.dur + 500) { fading.from.pause(); fading = null; } if (!fading) next(true); });
   d.addEventListener('timeupdate', () => { if (d !== deck) return; maybeFade(); countPlay(); gapless(); RLYR.tick(d.currentTime); ISLE.tick(); });
   d.addEventListener('play', () => { if (d === deck) { P.playing = true; uiPlay(); } });
   d.addEventListener('pause', () => { if (d === deck && !fading) { P.playing = false; uiPlay(); } });
-  d.addEventListener('error', () => { if (d !== deck) return; const t = curT(); toast(t ? `No pude abrir ${t.t}. Paso a la siguiente.` : 'No pude abrir esa canción.'); setTimeout(() => next(true), 600); });
+  d.addEventListener('error', () => {
+    if (d !== deck) return;
+    const t = curT(), code = d.error?.code || 0;
+    const reasons = { 1: 'carga cancelada', 2: 'problema de red o archivo', 3: 'error de decodificación', 4: 'formato no compatible' };
+    const reason = reasons[code] || 'error desconocido';
+    toast(t ? `No pude abrir ${t.t}: ${reason} (código ${code}). Paso a la siguiente.` : `No pude abrir esa canción: ${reason} (código ${code}).`);
+    setTimeout(() => next(true), 600);
+  });
+
   d.addEventListener('loadedmetadata', () => { if (d === deck) { const t = curT(); if (t && !t.d) t.d = d.duration; uiTime(); } });
 });
 
@@ -1212,7 +1228,12 @@ function peekNext() {
 function next(auto) {
   const i = peekNext();
   if (i < 0) { if (auto) { deck.pause(); deck.currentTime = 0; P.playing = false; uiPlay(); } else toast('No hay más canciones en la cola.'); return; }
-  if (P.repeat === 'one' && auto) { deck.currentTime = 0; deck.play(); P.counted = false; return; }
+  if (P.repeat === 'one' && auto) {
+    const d = deck; d.currentTime = 0;
+    const pr = d.play(); if (pr && pr.catch) pr.catch(error => reportPlayError(d, error));
+    P.counted = false; return;
+  }
+
   if (P.pos + 1 < P.items.length) P.pos++;
   else if (P.groma || S.autoplay) { if (P.repeat === 'all' && i === P.items[0]) P.pos = 0; else { P.items.push(i); P.pos++; } }
   else P.pos = 0;
@@ -1236,7 +1257,11 @@ function loadTrack(play) {
     deck.volume = vol();
   }
   P.counted = false;
-  if (play) { const pr = deck.play(); if (pr && pr.catch) pr.catch(() => {}); }
+  if (play) {
+    const d = deck, pr = d.play();
+    if (pr && pr.catch) pr.catch(error => { if (d.dataset.src === t.url) reportPlayError(d, error); });
+  }
+
   uiTrack(); saveState();
   setTimeout(preload, 300);
 }
@@ -1276,23 +1301,30 @@ function countPlay() {
 function toggle() { if (P.pos < 0) { if (LIB.tracks.length) playList(LIB.order, 0, true); return; } if (deck.paused || TT.mode === 'stop') ttPlay(); else ttPause(); }
 // tornamesa: al pausar, el disco y la música frenan juntos hasta quedarse quietos; al dar play arrancan desde abajo.
 // Solo cambia la velocidad a la que Groma lee la canción: el archivo no se toca.
-const TT = { rate: 1, raf: 0, mode: null };
+const TT = { rate: 1, timer: 0, mode: null };
 const ttOn = () => S.turntable !== false && !document.documentElement.classList.contains('reduce');
 const ttPitch = (d, keep) => { try { d.preservesPitch = keep; d.webkitPreservesPitch = keep; } catch (e) {} };
 function ttRun(mode, done) {
-  cancelAnimationFrame(TT.raf); const d = deck, dur = mode === 'stop' ? 1100 : 750, r0 = TT.rate, t0 = performance.now(); TT.mode = mode; ttPitch(d, false);
-  const end = () => { TT.raf = 0; TT.mode = null; if (mode === 'start' || d !== deck) { TT.rate = 1; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true); if (!fading && d === deck) d.volume = vol(); } done && done(d); };
-  const step = now => {
-    const u = Math.min(1, (now - t0) / dur);
+  clearInterval(TT.timer); const d = deck, dur = mode === 'stop' ? 1100 : 750, r0 = TT.rate, t0 = performance.now(); TT.mode = mode; ttPitch(d, false);
+  const end = () => { clearInterval(TT.timer); TT.timer = 0; TT.mode = null; if (mode === 'start' || d !== deck) { TT.rate = 1; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true); if (!fading && d === deck) d.volume = vol(); } done && done(d); };
+  // requestAnimationFrame puede detenerse al minimizar la ventana y dejar el audio a velocidad o volumen bajos.
+  if (document.visibilityState !== 'visible') {
+    TT.rate = mode === 'stop' ? 0 : 1; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true);
+    if (!fading && d === deck) d.volume = vol();
+    TT.mode = null; done && done(d); return;
+  }
+  const step = () => {
+    const u = Math.min(1, (performance.now() - t0) / dur);
     // al soltar el motor frena rápido y se arrastra al final; al arrancar sube deformado y llega a su velocidad
     const r = mode === 'stop' ? r0 * Math.pow(1 - u, 1.35) : r0 + (1 - r0) * (1 - Math.pow(1 - u, 2.4));
     TT.rate = r; try { d.playbackRate = Math.max(.0625, r); } catch (e) {}
     if (!fading) d.volume = vol() * Math.pow(Math.min(1, r * 3), .8);
     GRAV.kickSpin();
-    if (u < 1 && d === deck) TT.raf = requestAnimationFrame(step); else end();
+    if (u >= 1 || d !== deck) end();
   };
-  TT.raf = requestAnimationFrame(step);
+  TT.timer = setInterval(step, 16); step();
 }
+
 function ttPause() {
   if (!ttOn() || deck.paused) { deck.pause(); return; }
   P.playing = false; uiPlay();
@@ -1300,13 +1332,12 @@ function ttPause() {
 }
 function ttPlay() {
   const d = deck;
-  const failed = () => {
+  const failed = error => {
     if (d !== deck || !d.paused) return;
-    if (TT.mode === 'start') { cancelAnimationFrame(TT.raf); TT.raf = 0; TT.mode = null; }
+    if (TT.mode === 'start') { clearInterval(TT.timer); TT.timer = 0; TT.mode = null; }
     TT.rate = 0; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true);
     if (!fading) d.volume = vol();
-    P.playing = false; uiPlay();
-    toast('No pude reanudar la música. Intenta reproducir otra vez.');
+    reportPlayError(d, error, 'reanudar');
   };
   if (!ttOn()) { const pr = d.play(); if (pr && pr.catch) pr.catch(failed); return; }
   if (TT.mode !== 'stop') TT.rate = 0;
@@ -1314,6 +1345,7 @@ function ttPlay() {
   const pr = d.play(); if (pr && pr.catch) pr.catch(failed);
   ttRun('start');
 }
+
 function setShuffle(on) {
   P.shuffle = on;
   if (P.pos >= 0) {
