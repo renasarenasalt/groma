@@ -1,13 +1,13 @@
 [package]
 name = "groma"
-version = "0.3.2"
+version = "0.3.37"
 description = "Groma: una app de música para tu biblioteca local"
 authors = ["Renas"]
 edition = "2021"
 
 [lib]
 name = "groma_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["staticlib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -15,12 +15,18 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 lofty = "0.22"
 walkdir = "2"
 rayon = "1"
 ureq = { version = "2", default-features = false, features = ["tls"] }
+keyring = { version = "3", features = ["windows-native"] }
+base64 = "0.22"
+rusty-chromaprint = "0.3"
+trash = "5"
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "flac", "aac", "isomp4", "vorbis", "ogg", "wav", "pcm", "alac"] }
 
 [profile.release]
 codegen-units = 1

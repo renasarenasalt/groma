@@ -12,7 +12,7 @@
 <div class="app" id="app">
   <div class="appglow" id="appGlow" aria-hidden="true"><i></i></div>
   <aside class="side" aria-label="Menú">
-    <div class="brand" data-tauri-drag-region><canvas class="wm" id="wm" role="img" aria-label="Groma"></canvas></div>
+    <div class="brand" data-tauri-drag-region><canvas class="wm" id="wm" role="img" aria-label="Groma"></canvas><img class="logo" src="logo.png" alt="Groma"></div>
     <nav class="nav" id="nav" aria-label="Biblioteca">
       <i class="ind" id="navInd" aria-hidden="true"></i>
       <button data-v="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span class="lbl">Inicio</span></button>
@@ -38,6 +38,10 @@
 
   <main class="main">
     <div class="dragtop" data-tauri-drag-region></div>
+    <div class="navbtns" id="navbtns">
+      <button class="sbtn glass" id="navBack" aria-label="Volver (Alt + flecha izquierda)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="sbtn glass" id="navFwd" aria-label="Adelante (Alt + flecha derecha)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
     <div class="finder" id="finder">
       <button class="sbtn glass" id="sbtn" aria-label="Buscar (Ctrl K)" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></button>
       <input id="q" type="search" placeholder="Buscar canciones, artistas o álbumes" autocomplete="off" spellcheck="false" aria-label="Buscar" tabindex="-1">

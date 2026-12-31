@@ -24,6 +24,15 @@ Groma es una app de música para la biblioteca que ya tienes. Lee tus carpetas, 
 
 Hecho por [renas](https://github.com/renasarenasalt). Hecho con Tauri 2 y Rust. Para Windows, macOS y Linux.
 
+## Así se ve
+
+<p align="center">
+  <img src="docs/images/app-inicio.png" alt="Inicio de Groma: sigue escuchando, tus 12 mixes por ritmo y lo que suena a la derecha." width="100%">
+</p>
+<p align="center">
+  <img src="docs/images/app-musgo.png" alt="Un mix por ritmo: Musgo terciopelo, con toda tu música de 0 a 80 BPM." width="100%">
+</p>
+
 ## Tu música tiene peso
 
 Groma no sube nada, no te recomienda lo que otros escuchan y no te pide una cuenta. Abre tus archivos donde estén y los trata con cuidado: cada álbum tiñe la interfaz con sus propios colores, y la luz se dobla hacia lo que tocas.
@@ -37,6 +46,12 @@ Groma no sube nada, no te recomienda lo que otros escuchan y no te pide una cuen
 - **Pocket Glass:** el reproductor y los botones son cristal que refracta, con los colores del álbum que suena.
 - **Mantener presionado:** un agujero negro abre las opciones avanzadas de álbumes, canciones, mixes y artistas.
 - **Sonando en grande:** lo que sigue, la letra guardada en el archivo y la información de la canción.
+- **12 mixes por ritmo:** cada musgo junta tu música de un rango de BPM, de lo más lento a lo más rápido, y se abre con un pellizco.
+- **Isla de letra:** si la canción trae letra con tiempos, una gota del cristal sale de la cápsula y la letra avanza con la canción.
+- **Vinilos de tus álbumes:** busca en Discogs y MusicBrainz el disco de color de cada edición y lo hace girar en la barra y en Sonando.
+- **Mini reproductor:** una cápsula pequeña encima de todas las ventanas, con la letra si la hay.
+- **Playlists que van y vienen:** trae playlists de Deezer o de archivos CSV y exporta las tuyas en CSV y M3U8.
+- **Ordenar con cuidado:** reconoce canciones sin etiquetas con AcoustID, guarda etiquetas y portada en tus archivos solo cuando confirmas, con respaldo, y manda copias repetidas a la papelera de Windows solo si tú lo eliges.
 - **Ajustes con calma:** reducir movimiento, gravedad y cristal, más contraste, letras grandes y un modo ligero.
 
 ## Descargar
@@ -71,13 +86,13 @@ npm run build   # crea los instaladores en src-tauri/target/release/bundle
 | `native-windows/` | Una versión nativa de Windows en WinUI 3, en pruebas |
 | `.github/workflows/` | Compila los instaladores y crea el release al subir una etiqueta `v*` |
 
-Para publicar una versión: cambia la versión en `package.json`, `src-tauri/tauri.conf.json` y `src-tauri/Cargo.toml`, actualiza `RELEASE_NOTES.md` y sube una etiqueta, por ejemplo `git tag v0.3.0 && git push origin v0.3.0`.
+Para publicar una versión: cambia la versión en `package.json`, `src-tauri/tauri.conf.json` y `src-tauri/Cargo.toml`, actualiza `RELEASE_NOTES.md` y sube una etiqueta, por ejemplo `git tag v0.3.37 && git push origin v0.3.37`.
 
 ## Lo que viene
 
-Navidrome y OpenSubsonic como fuente, traer playlists de otros servicios, letras en línea, el modo claro y la versión de Android.
+Navidrome y OpenSubsonic como fuente, Discord con lo que escuchas, el modo claro y la versión de Android.
 
 ## Créditos
 
-Fuentes Inter, Unbounded y Cinzel con licencia SIL Open Font License. Datos de música: MusicBrainz y Wikipedia.
+Fuentes Inter, Unbounded y Cinzel con licencia SIL Open Font License. Datos de música: MusicBrainz, Discogs, AcoustID, LRCLIB y Wikipedia.
 

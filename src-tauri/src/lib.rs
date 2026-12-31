@@ -52,6 +52,18 @@ pub struct Track {
     /// cuándo cambió el archivo por última vez (segundos), para "Agregadas hace poco"
     #[serde(default)]
     pub added: u64,
+    /// el código ISRC de la grabación, si el archivo lo trae (sirve para exportar playlists a otras apps)
+    #[serde(default)]
+    pub isrc: Option<String>,
+    /// para elegir la mejor de dos copias: tamaño del archivo (bytes), kbps, frecuencia y bits
+    #[serde(default)]
+    pub size: u64,
+    #[serde(default)]
+    pub bitrate: Option<u32>,
+    #[serde(default)]
+    pub sample_rate: Option<u32>,
+    #[serde(default)]
+    pub bit_depth: Option<u8>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -229,13 +241,16 @@ fn read_track(path: &Path, covers: &Path, roots: &[String], ctx: &PorCarpeta) ->
     };
     // la imagen incrustada se lee siempre: en una carpeta con varios álbumes cada uno trae la suya
     let opciones = ParseOptions::new();
-    if let Ok(tagged) = Probe::open(path).map(|p| p.options(opciones)).and_then(|p| p.read()) {
+    let _ = opciones;
+    if let Ok(tagged) = read_tf(path) {
         t.duration = tagged.properties().duration().as_secs_f64();
+        t.bitrate = tagged.properties().audio_bitrate(); t.sample_rate = tagged.properties().sample_rate(); t.bit_depth = tagged.properties().bit_depth();
         if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
             if let Some(v) = tag.title() { if !v.trim().is_empty() { t.title = v.trim().to_string(); } }
             if let Some(v) = tag.artist() { if !v.trim().is_empty() { t.artist = v.trim().to_string(); } }
             if let Some(v) = tag.album() { if !v.trim().is_empty() { t.album = v.trim().to_string(); } }
             t.genre = tag.genre().map(|g| g.trim().to_string()).filter(|g| !g.is_empty());
+            t.isrc = tag.get_string(&ItemKey::Isrc).map(|s| s.trim().to_uppercase()).filter(|s| s.len() >= 12 && s.len() <= 15);
             t.album_artist = tag.get_string(&ItemKey::AlbumArtist).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
             t.year = tag
                 .get_string(&ItemKey::Year)
@@ -253,13 +268,16 @@ fn read_track(path: &Path, covers: &Path, roots: &[String], ctx: &PorCarpeta) ->
             t.key = tag.get_string(&ItemKey::InitialKey).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
             t.lyrics = tag.get_string(&ItemKey::Lyrics).map(|s| s.to_string()).filter(|s| !s.trim().is_empty());
             // la portada guardada dentro del archivo se copia una sola vez por disco
-            if let Some(pic) = tag.pictures().first() {
+            let front = tag.pictures().iter().find(|p| p.pic_type() == lofty::picture::PictureType::CoverFront)
+                .or_else(|| tag.pictures().iter().find(|p| p.pic_type() != lofty::picture::PictureType::Media));
+            if let Some(pic) = front {
                 let ext = match pic.mime_type().map(|m| m.as_str()) {
                     Some("image/png") => "png",
                     Some("image/webp") => "webp",
                     _ => "jpg",
                 };
-                let name = format!("{:016x}.{}", hashed(&format!("{}|{}", dir, t.album)), ext);
+                let d = pic.data(); let mut fp = DefaultHasher::new(); d.len().hash(&mut fp); d[..d.len().min(4096)].hash(&mut fp); d[d.len().saturating_sub(4096)..].hash(&mut fp);
+                let name = format!("{:016x}.{}", hashed(&format!("{}|{}|{:x}", dir, t.album, fp.finish())), ext);
                 let out = covers.join(name);
                 if !out.exists() && escribe_solo_en_groma(&out, roots).is_ok() {
                     let _ = fs::write(&out, pic.data());
@@ -293,7 +311,7 @@ fn load_library(app: AppHandle) -> Library {
         .files
         .into_values()
         .filter(|e| roots.iter().any(|r| e.track.path.starts_with(r.as_str())))
-        .map(|e| Track { added: e.mtime, ..e.track })
+        .map(|e| Track { added: e.mtime, size: e.size, ..e.track })
         .collect();
     tracks.sort_by(|a, b| a.path.cmp(&b.path));
     let n = tracks.len();
@@ -379,7 +397,7 @@ fn scan_blocking(app: &AppHandle, roots: Vec<String>) -> Result<Library, String>
     let new_cache = Cache { version: CACHE_VERSION, roots: roots.clone(), files };
     write_cache(app, &new_cache)?;
 
-    let mut tracks: Vec<Track> = new_cache.files.into_values().map(|e| Track { added: e.mtime, ..e.track }).collect();
+    let mut tracks: Vec<Track> = new_cache.files.into_values().map(|e| Track { added: e.mtime, size: e.size, ..e.track }).collect();
     tracks.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(Library { roots, tracks, read_now, from_memory })
 }
@@ -411,6 +429,50 @@ fn read_lrc(path: String) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).to_string())
 }
 
+// ---------- Discogs con la clave personal de cada persona ----------
+// La clave se guarda en el Administrador de credenciales de Windows; Groma no la escribe en ningún archivo.
+static DG_TOKEN: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
+fn dg_entry() -> Result<keyring::Entry, String> { keyring::Entry::new("Groma", "discogs").map_err(|e| e.to_string()) }
+fn dg_token() -> Option<String> {
+    let mut g = DG_TOKEN.lock().ok()?;
+    if g.is_none() { *g = Some(dg_entry().ok().and_then(|e| e.get_password().ok())); }
+    g.clone().flatten()
+}
+fn dg_identity(token: &str) -> Result<String, String> {
+    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(15)).build();
+    let r = agent.get("https://api.discogs.com/oauth/identity")
+        .set("User-Agent", concat!("Groma/", env!("CARGO_PKG_VERSION"), " ( https://github.com/renasarenasalt/groma )"))
+        .set("Authorization", &format!("Discogs token={}", token)).call();
+    match r {
+        Ok(resp) => { let mut s = String::new(); use std::io::Read; resp.into_reader().take(1 << 20).read_to_string(&mut s).map_err(|e| e.to_string())?; let v: serde_json::Value = serde_json::from_str(&s).map_err(|e| e.to_string())?; Ok(v["username"].as_str().unwrap_or("").to_string()) }
+        Err(ureq::Error::Status(401, _)) | Err(ureq::Error::Status(403, _)) => Err("Discogs no aceptó esa clave. Revisa que la copiaste completa.".into()),
+        Err(ureq::Error::Status(code, _)) => Err(format!("Discogs respondió {}. Prueba otra vez en unos minutos.", code)),
+        Err(e) => Err(format!("No pude conectar con Discogs: {}", e.kind())),
+    }
+}
+#[tauri::command]
+async fn discogs_connect(token: String) -> Result<String, String> {
+    let t = token.trim().to_string();
+    if t.len() < 20 || t.len() > 80 || !t.chars().all(|c| c.is_ascii_alphanumeric()) { return Err("Eso no parece una clave de Discogs: son unas 40 letras y números, sin espacios.".into()); }
+    tauri::async_runtime::spawn_blocking(move || {
+        let user = dg_identity(&t)?;
+        dg_entry()?.set_password(&t).map_err(|e| format!("No pude guardar la clave en Windows: {}", e))?;
+        if let Ok(mut g) = DG_TOKEN.lock() { *g = Some(Some(t)); }
+        Ok(user)
+    }).await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn discogs_status() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || match dg_token() { Some(t) => dg_identity(&t).map(Some).or_else(|e| if e.starts_with("Discogs no aceptó") { Ok(None) } else { Ok(Some(String::new())) }), None => Ok(None) })
+        .await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+fn discogs_disconnect() -> Result<(), String> {
+    if let Ok(e) = dg_entry() { let _ = e.delete_credential(); }
+    if let Ok(mut g) = DG_TOKEN.lock() { *g = Some(None); }
+    Ok(())
+}
+
 /// Abre en el navegador solo las páginas de Acerca de (créditos, Ko-fi y las otras apps de renas).
 #[tauri::command]
 fn open_link(url: String) -> Result<(), String> {
@@ -421,6 +483,9 @@ fn open_link(url: String) -> Result<(), String> {
         "https://en.wikipedia.org/wiki",
         "https://musicbrainz.org/artist",
         "https://musicbrainz.org/release-group",
+        "https://www.discogs.com/settings/developers",
+        "https://acoustid.org/new-application",
+        "https://acoustid.org/applications",
     ];
     let ok = PERMITIDAS.iter().any(|p| url == *p || url.starts_with(&format!("{p}/")));
     if !ok || url.chars().any(|c| c.is_whitespace() || c == '"' || c == '&' || c == '^' || c == '|') {
@@ -437,15 +502,19 @@ fn open_link(url: String) -> Result<(), String> {
 
 pub fn run() {
     tauri::Builder::default()
+        // una sola Groma a la vez: si la abres otra vez, se muestra la que ya está abierta
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+        }))
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, open_link, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, show_main])
+        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, open_link, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Groma");
 }
 
 // ---------- datos de internet ----------
 // Groma solo consulta estos sitios, y solo para leer: nunca manda nada tuyo, ni tus archivos ni tus rutas.
-const WEB_HOSTS: &[&str] = &["coverartarchive.org", "musicbrainz.org", "api.discogs.com", "lrclib.net", "www.wikidata.org", "commons.wikimedia.org", "upload.wikimedia.org"];
+const WEB_HOSTS: &[&str] = &["api.deezer.com", "cdn-images.dzcdn.net", "e-cdns-images.dzcdn.net", "open.spotify.com", "i.scdn.co", "mosaic.scdn.co", "image-cdn-ak.spotifycdn.com", "image-cdn-fa.spotifycdn.com", "www.youtube.com", "i.ytimg.com", "i.discogs.com", "coverartarchive.org", "musicbrainz.org", "api.discogs.com", "lrclib.net", "www.wikidata.org", "commons.wikimedia.org", "upload.wikimedia.org"];
 fn web_host_ok(url: &str) -> bool {
     let rest = match url.strip_prefix("https://") { Some(r) => r, None => return false };
     let host = rest.split(|c| c == '/' || c == '?' || c == '#').next().unwrap_or("").to_ascii_lowercase();
@@ -456,14 +525,16 @@ fn web_host_ok(url: &str) -> bool {
 async fn web_get(url: String) -> Result<String, String> {
     if !web_host_ok(&url) { return Err("sitio no permitido".into()); }
     tauri::async_runtime::spawn_blocking(move || {
-        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(15)).redirects(2).build();
-        let r = agent.get(&url)
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(15)).redirects(4).build();
+        let mut req = agent.get(&url)
             .set("User-Agent", concat!("Groma/", env!("CARGO_PKG_VERSION"), " ( https://github.com/renasarenasalt/groma )"))
-            .set("Accept", "application/json")
-            .call();
+            .set("Accept", "application/json");
+        // con Discogs conectado, la clave va solo en la cabecera de las consultas a api.discogs.com (nunca en la dirección ni en registros)
+        if url.starts_with("https://api.discogs.com/") { if let Some(t) = dg_token() { req = req.set("Authorization", &format!("Discogs token={}", t)); } }
+        let r = req.call();
         match r {
             Ok(resp) => { let mut s = String::new(); use std::io::Read; resp.into_reader().take(6 * 1024 * 1024).read_to_string(&mut s).map_err(|e| e.to_string())?; Ok(s) }
-            Err(ureq::Error::Status(code, _)) => Err(format!("{}", code)),
+            Err(ureq::Error::Status(code, resp)) => { let ra = resp.header("Retry-After").and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0); if ra > 0 { Err(format!("{}|{}", code, ra)) } else { Err(format!("{}", code)) } }
             Err(e) => Err(format!("sin conexión: {}", e.kind())),
         }
     }).await.map_err(|e| e.to_string())?
@@ -473,7 +544,7 @@ async fn web_get(url: String) -> Result<String, String> {
 // Lo único que Groma escribe en tu música: algunas etiquetas y la portada que va dentro del archivo, de las canciones que marcaste.
 // Nunca renombra, mueve ni borra. Antes de escribir guarda lo que había, en sus propios datos, para que puedas deshacerlo.
 #[derive(Serialize, Deserialize, Clone, Default)]
-pub struct TagFields { album_artist: Option<String>, year: Option<String>, genre: Option<String>, label: Option<String>, has_cover: bool }
+pub struct TagFields { album_artist: Option<String>, year: Option<String>, genre: Option<String>, label: Option<String>, has_cover: bool, #[serde(default)] has_disc: bool, #[serde(default)] mb_release: Option<String>, #[serde(default)] mb_group: Option<String>, #[serde(default)] title: Option<String>, #[serde(default)] artist: Option<String>, #[serde(default)] album: Option<String> }
 
 fn known_track(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     let c = read_cache(app);
@@ -493,19 +564,25 @@ fn get_fields(tag: &lofty::tag::Tag) -> TagFields {
         year: tag.get_string(&ItemKey::Year).or_else(|| tag.get_string(&ItemKey::RecordingDate)).map(|s| s.to_string()),
         genre: tag.genre().map(|s| s.to_string()),
         label: tag.get_string(&ItemKey::Label).map(|s| s.to_string()),
-        has_cover: tag.pictures().iter().any(|p| p.pic_type() == lofty::picture::PictureType::CoverFront) || !tag.pictures().is_empty(),
+        has_cover: tag.pictures().iter().any(|p| p.pic_type() == lofty::picture::PictureType::CoverFront) || tag.pictures().iter().any(|p| p.pic_type() != lofty::picture::PictureType::Media),
+        has_disc: tag.pictures().iter().any(|p| p.pic_type() == lofty::picture::PictureType::Media),
+        mb_release: tag.get_string(&ItemKey::MusicBrainzReleaseId).map(|s| s.to_string()),
+        mb_group: tag.get_string(&ItemKey::MusicBrainzReleaseGroupId).map(|s| s.to_string()),
+        title: tag.title().map(|s| s.to_string()), artist: tag.artist().map(|s| s.to_string()), album: tag.album().map(|s| s.to_string()),
     }
 }
 #[tauri::command]
 fn read_tag_fields(app: AppHandle, path: String) -> Result<TagFields, String> {
     let p = known_track(&app, &path)?;
-    let tf = Probe::open(&p).map_err(|e| e.to_string())?.read().map_err(|e| e.to_string())?;
+    let tf = read_tf(&p)?;
     Ok(tf.primary_tag().or_else(|| tf.first_tag()).map(get_fields).unwrap_or_default())
 }
 #[derive(Deserialize)]
-pub struct TagWrite { paths: Vec<String>, album_artist: Option<String>, year: Option<String>, genre: Option<String>, label: Option<String>, cover_url: Option<String>, title: String }
+pub struct TagWrite { paths: Vec<String>, album_artist: Option<String>, year: Option<String>, genre: Option<String>, label: Option<String>, cover_url: Option<String>, title: String, #[serde(default)] disc_png: Option<String>, #[serde(default)] mb_release: Option<String>, #[serde(default)] mb_group: Option<String>, #[serde(default)] files: Vec<FileFix> }
+#[derive(Deserialize, Clone)]
+pub struct FileFix { path: String, title: Option<String>, artist: Option<String>, album: Option<String>, #[serde(default)] year: Option<String> }
 #[derive(Serialize, Deserialize)]
-struct BackupEntry { path: String, before: TagFields, cover_file: Option<String> }
+struct BackupEntry { path: String, before: TagFields, cover_file: Option<String>, #[serde(default)] disc_file: Option<String> }
 #[derive(Serialize, Deserialize)]
 struct Backup { id: String, at: u64, title: String, entries: Vec<BackupEntry>, undone: bool }
 
@@ -532,44 +609,172 @@ async fn web_image(url: String) -> Result<String, String> {
 fn set_or_remove(tag: &mut lofty::tag::Tag, key: ItemKey, v: &Option<String>) {
     match v { Some(x) if !x.is_empty() => { tag.insert_text(key, x.clone()); }, _ => { tag.remove_key(&key); } }
 }
+// el año: en MP3 (ID3v2) solo existe la fecha de grabación (TDRC); la clave "Year" se pierde al guardar.
+// Por eso se escriben las dos: cada formato guarda la que entiende.
+fn set_year(tag: &mut lofty::tag::Tag, v: &Option<String>) {
+    set_or_remove(tag, ItemKey::RecordingDate, v); set_or_remove(tag, ItemKey::Year, v);
+}
+fn first_digits(s: &str) -> String { s.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect() }
+// vuelve a leer el archivo del disco y dice qué campo pedido no quedó escrito
+fn check_written(p: &PathBuf, w: &TagWrite, want_cover: bool, want_disc: bool) -> Result<(), String> {
+    let tf = read_tf(p)?;
+    let f = tf.primary_tag().or_else(|| tf.first_tag()).map(get_fields).unwrap_or_default();
+    let same = |a: &Option<String>, b: &Option<String>| a.as_deref().unwrap_or("").trim().to_lowercase() == b.as_deref().unwrap_or("").trim().to_lowercase();
+    if w.album_artist.is_some() && !same(&f.album_artist, &w.album_artist) { return Err("el artista del álbum".into()); }
+    if let Some(y) = &w.year { if first_digits(f.year.as_deref().unwrap_or("")) != first_digits(y) { return Err("el año".into()); } }
+    if w.genre.is_some() && !same(&f.genre, &w.genre) { return Err("el género".into()); }
+    if w.label.is_some() && !same(&f.label, &w.label) { return Err("el sello".into()); }
+    if want_cover && !f.has_cover { return Err("la portada".into()); }
+    if want_disc && !f.has_disc { return Err("la foto del disco".into()); }
+    if w.mb_release.is_some() && !same(&f.mb_release, &w.mb_release) { return Err("el código de la edición".into()); }
+    Ok(())
+}
+fn check_fix(p: &PathBuf, fix: &Option<FileFix>) -> Result<(), String> {
+    let f = match fix { Some(f) => f, None => return Ok(()) };
+    let tf = read_tf(p)?;
+    let g = tf.primary_tag().or_else(|| tf.first_tag()).map(get_fields).unwrap_or_default();
+    let same = |a: &Option<String>, b: &Option<String>| b.as_ref().map_or(true, |bv| bv.trim().is_empty() || a.as_deref().unwrap_or("").trim() == bv.trim());
+    if !same(&g.title, &f.title) { return Err("el título".into()); }
+    if !same(&g.artist, &f.artist) { return Err("el artista".into()); }
+    if !same(&g.album, &f.album) { return Err("el álbum".into()); }
+    if let Some(y) = f.year.as_ref().filter(|v| v.len() == 4) { if !first_digits(g.year.as_deref().unwrap_or("")).starts_with(y.as_str()) { return Err("el año".into()); } }
+    Ok(())
+}
+
+// Algunos WAV traen un bloque "LIST INFO" con claves que no siguen la norma, y la librería se niega a leer el archivo.
+// En ese caso Groma lee una copia en memoria sin ese bloque (el archivo del disco no se toca) y escribe sus datos
+// en el bloque ID3 del WAV, que es aparte: el bloque INFO original queda como estaba.
+fn strip_riff_info(b: &[u8]) -> Option<Vec<u8>> {
+    if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" { return None; }
+    let mut out = b[..12].to_vec(); let mut i = 12usize;
+    while i + 8 <= b.len() {
+        let sz = u32::from_le_bytes([b[i + 4], b[i + 5], b[i + 6], b[i + 7]]) as usize;
+        let end = (i + 8).saturating_add(sz).saturating_add(sz & 1).min(b.len());
+        let info = &b[i..i + 4] == b"LIST" && sz >= 4 && i + 12 <= b.len() && &b[i + 8..i + 12] == b"INFO";
+        if !info { out.extend_from_slice(&b[i..end]); }
+        if end <= i { break; } i = end;
+    }
+    let n = (out.len() - 8) as u32; out[4..8].copy_from_slice(&n.to_le_bytes()); Some(out)
+}
+fn read_tf(p: &Path) -> Result<lofty::file::TaggedFile, String> {
+    match Probe::open(p).map_err(|e| e.to_string())?.read() {
+        Ok(t) => Ok(t),
+        Err(e) => {
+            let msg = e.to_string();
+            let wav = p.extension().and_then(|x| x.to_str()).map_or(false, |x| x.eq_ignore_ascii_case("wav"));
+            if !(wav && msg.contains("RIFF INFO")) { return Err(msg); }
+            let meta = fs::metadata(p).map_err(|e| e.to_string())?; if meta.len() > 2_000_000_000 { return Err(msg); }
+            let clean = strip_riff_info(&fs::read(p).map_err(|e| e.to_string())?).ok_or(msg.clone())?;
+            Probe::new(std::io::Cursor::new(clean)).guess_file_type().map_err(|e| e.to_string())?.read().map_err(|e| e.to_string())
+        }
+    }
+}
+// el error en palabras simples
+fn why(e: &str) -> String {
+    let l = e.to_lowercase();
+    if l.contains("os error 5") || l.contains("denied") || l.contains("denegado") { "Windows no dejó escribir: puede ser de solo lectura o estar en una carpeta protegida".into() }
+    else if l.contains("os error 32") || l.contains("being used") || l.contains("otro proceso") { "el archivo está abierto en otro programa".into() }
+    else if l.contains("unsupported") || l.contains("not supported") { "este tipo de archivo no acepta esos datos".into() }
+    else if l.contains("no space") || l.contains("os error 112") { "no queda espacio en el disco".into() }
+    else { format!("no se pudo leer o escribir ({})", e) }
+}
+// deja un archivo como estaba antes, con lo que guardó el respaldo
+fn restore_entry(app: &AppHandle, e: &BackupEntry) -> Result<(), String> {
+    let p = known_track(app, &e.path)?;
+    let mut tf = read_tf(&p)?;
+    if tf.primary_tag().is_none() { let tt = tf.primary_tag_type(); tf.insert_tag(lofty::tag::Tag::new(tt)); }
+    let tag = tf.primary_tag_mut().unwrap();
+    set_or_remove(tag, ItemKey::AlbumArtist, &e.before.album_artist); set_year(tag, &e.before.year);
+    match &e.before.genre { Some(g) => tag.set_genre(g.clone()), None => { tag.remove_genre(); } }
+    set_or_remove(tag, ItemKey::Label, &e.before.label);
+    set_or_remove(tag, ItemKey::MusicBrainzReleaseId, &e.before.mb_release); set_or_remove(tag, ItemKey::MusicBrainzReleaseGroupId, &e.before.mb_group);
+    set_or_remove(tag, ItemKey::TrackTitle, &e.before.title); set_or_remove(tag, ItemKey::TrackArtist, &e.before.artist); set_or_remove(tag, ItemKey::AlbumTitle, &e.before.album);
+    tag.remove_picture_type(lofty::picture::PictureType::Media);
+    if let Some(df) = &e.disc_file { if let Ok(bytes) = fs::read(df) { let mime = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) { lofty::picture::MimeType::Png } else { lofty::picture::MimeType::Jpeg };
+        tag.push_picture(lofty::picture::Picture::new_unchecked(lofty::picture::PictureType::Media, Some(mime), None, bytes)); } }
+    tag.remove_picture_type(lofty::picture::PictureType::CoverFront);
+    if let Some(cf) = &e.cover_file { if let Ok(bytes) = fs::read(cf) { let mime = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) { lofty::picture::MimeType::Png } else { lofty::picture::MimeType::Jpeg };
+        tag.push_picture(lofty::picture::Picture::new_unchecked(lofty::picture::PictureType::CoverFront, Some(mime), None, bytes)); } }
+    tag.save_to_path(&p, lofty::config::WriteOptions::default()).map_err(|x| x.to_string())
+}
 #[tauri::command]
 async fn write_tags(app: AppHandle, w: TagWrite) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let paths: Vec<PathBuf> = w.paths.iter().map(|p| known_track(&app, p)).collect::<Result<_, _>>()?;
         let cover = match &w.cover_url { Some(u) => Some(fetch_bytes(u)?), None => None };
+        use base64::Engine;
+        let disc = match &w.disc_png { Some(b) => { let raw = b.split(',').last().unwrap_or(""); let v = base64::engine::general_purpose::STANDARD.decode(raw).map_err(|_| "la foto del disco no es válida".to_string())?;
+            if !(v.starts_with(&[0x89, b'P', b'N', b'G']) || v.starts_with(&[0xFF, 0xD8])) || v.len() > 4 * 1024 * 1024 { return Err("la foto del disco no es válida".into()); } Some(v) }, None => None };
+        let mbid_ok = |x: &Option<String>| x.as_ref().map_or(true, |v| v.len() == 36 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-'));
+        if !mbid_ok(&w.mb_release) || !mbid_ok(&w.mb_group) { return Err("código de MusicBrainz no válido".into()); }
         let at = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let id = format!("{}", at);
         let dir = backups_dir(&app)?.join(&id); fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let mut entries = Vec::new();
         // primero el respaldo de todas; si alguna no se puede leer, no se toca ninguna
         let mut files = Vec::new();
+        let mut failed: Vec<serde_json::Value> = Vec::new();
+        let fname = |p: &PathBuf| p.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+        let mut okp: Vec<PathBuf> = Vec::new();
         for (k, p) in paths.iter().enumerate() {
-            let tf = Probe::open(p).map_err(|e| e.to_string())?.read().map_err(|e| format!("{}: {}", p.display(), e))?;
+            // un archivo que no se puede leer se salta (no se toca) y los demás siguen
+            let tf = match read_tf(p) { Ok(t) => t, Err(e) => { failed.push(serde_json::json!({ "file": fname(p), "path": p.to_string_lossy(), "why": why(&e) })); continue; } };
             let tag = tf.primary_tag().or_else(|| tf.first_tag());
             let before = tag.map(get_fields).unwrap_or_default();
             let mut cover_file = None;
             if let Some(t) = tag { if let Some(pic) = t.pictures().iter().find(|x| x.pic_type() == lofty::picture::PictureType::CoverFront).or_else(|| t.pictures().first()) {
                 let f = dir.join(format!("{}.img", k)); fs::write(&f, pic.data()).map_err(|e| e.to_string())?; cover_file = Some(f.to_string_lossy().to_string()); } }
-            entries.push(BackupEntry { path: p.to_string_lossy().to_string(), before, cover_file });
-            files.push(tf);
+            let mut disc_file = None;
+            if let Some(t) = tag { if let Some(pic) = t.pictures().iter().find(|x| x.pic_type() == lofty::picture::PictureType::Media) {
+                let f = dir.join(format!("{}.disc.img", k)); fs::write(&f, pic.data()).map_err(|e| e.to_string())?; disc_file = Some(f.to_string_lossy().to_string()); } }
+            entries.push(BackupEntry { path: p.to_string_lossy().to_string(), before, cover_file, disc_file });
+            files.push(tf); okp.push(p.clone());
         }
         let b = Backup { id: id.clone(), at, title: w.title.clone(), entries, undone: false };
+        let saved_entries: Vec<BackupEntry> = b.entries.iter().map(|e| BackupEntry { path: e.path.clone(), before: e.before.clone(), cover_file: e.cover_file.clone(), disc_file: e.disc_file.clone() }).collect();
         fs::write(dir.join("respaldo.json"), serde_json::to_vec_pretty(&b).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        let mut done = 0;
-        for (p, mut tf) in paths.iter().zip(files.into_iter()) {
+        let mut done = 0usize;
+        for ((p, mut tf), ent) in okp.iter().zip(files.into_iter()).zip(saved_entries.iter()) {
             if tf.primary_tag().is_none() { let tt = tf.primary_tag_type(); tf.insert_tag(lofty::tag::Tag::new(tt)); }
             let tag = tf.primary_tag_mut().unwrap();
             if w.album_artist.is_some() { set_or_remove(tag, ItemKey::AlbumArtist, &w.album_artist); }
-            if w.year.is_some() { set_or_remove(tag, ItemKey::Year, &w.year); }
+            if w.year.is_some() { set_year(tag, &w.year); }
             if let Some(g) = &w.genre { tag.set_genre(g.clone()); }
             if w.label.is_some() { set_or_remove(tag, ItemKey::Label, &w.label); }
             if let Some(c) = &cover { tag.remove_picture_type(lofty::picture::PictureType::CoverFront);
                 let mime = if c.starts_with(&[0x89, b'P', b'N', b'G']) { lofty::picture::MimeType::Png } else { lofty::picture::MimeType::Jpeg };
                 tag.push_picture(lofty::picture::Picture::new_unchecked(lofty::picture::PictureType::CoverFront, Some(mime), None, c.clone())); }
-            tag.save_to_path(p, lofty::config::WriteOptions::default()).map_err(|e| format!("{}: {}", p.display(), e))?;
+            // la foto del disco va como imagen tipo "Media" (aparte de la portada); los M4A no tienen ese lugar
+            let is_mp4 = matches!(tf.file_type(), lofty::file::FileType::Mp4);
+            let tag = tf.primary_tag_mut().unwrap();
+            if let (Some(dsk), false) = (&disc, is_mp4) { tag.remove_picture_type(lofty::picture::PictureType::Media);
+                let mime = if dsk.starts_with(&[0x89, b'P', b'N', b'G']) { lofty::picture::MimeType::Png } else { lofty::picture::MimeType::Jpeg };
+                tag.push_picture(lofty::picture::Picture::new_unchecked(lofty::picture::PictureType::Media, Some(mime), Some("Disco".to_string()), dsk.clone())); }
+            if w.mb_release.is_some() { set_or_remove(tag, ItemKey::MusicBrainzReleaseId, &w.mb_release); }
+            if w.mb_group.is_some() { set_or_remove(tag, ItemKey::MusicBrainzReleaseGroupId, &w.mb_group); }
+            let pstr = p.to_string_lossy().to_string();
+            let fix = w.files.iter().find(|f| known_track(&app, &f.path).map(|q| q.to_string_lossy() == pstr).unwrap_or(false)).cloned();
+            if let Some(f) = &fix {
+                if let Some(v) = f.title.as_ref().filter(|v| !v.trim().is_empty()) { tag.set_title(v.clone()); }
+                if let Some(v) = f.artist.as_ref().filter(|v| !v.trim().is_empty()) { tag.set_artist(v.clone()); }
+                if let Some(v) = f.album.as_ref().filter(|v| !v.trim().is_empty()) { tag.set_album(v.clone()); }
+                if f.year.as_ref().map_or(false, |v| v.len() == 4 && v.chars().all(|c| c.is_ascii_digit())) && w.year.is_none() { set_year(tag, &f.year); }
+            }
+            let name = fname(p);
+            // si este archivo no queda bien, vuelve a como estaba y Groma sigue con los demás
+            let bad = match tag.save_to_path(p, lofty::config::WriteOptions::default()) {
+                Err(e) => Some(why(&e.to_string())),
+                Ok(_) => check_written(p, &w, cover.is_some(), disc.is_some() && !is_mp4).and_then(|_| check_fix(p, &fix)).err().map(|campo| format!("al volver a leerlo, {} no había quedado guardado", campo)),
+            };
+            if let Some(r) = bad {
+                let back = restore_entry(&app, ent).is_ok();
+                failed.push(serde_json::json!({ "file": name, "path": p.to_string_lossy(), "why": r, "restored": back }));
+                continue;
+            }
             done += 1;
         }
-        Ok(format!("{}|{}", id, done))
+        if done == 0 { let mut bb = b; bb.undone = true; let _ = fs::write(dir.join("respaldo.json"), serde_json::to_vec_pretty(&bb).unwrap_or_default()); }
+        Ok(serde_json::json!({ "id": id, "done": done, "failed": failed }).to_string())
     }).await.map_err(|e| e.to_string())?
 }
 #[tauri::command]
@@ -586,19 +791,7 @@ async fn undo_tags(app: AppHandle, id: String) -> Result<usize, String> {
         let dir = backups_dir(&app)?.join(&id); let f = dir.join("respaldo.json");
         let mut b: Backup = serde_json::from_slice(&fs::read(&f).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         let mut n = 0;
-        for e in &b.entries {
-            let p = known_track(&app, &e.path)?;
-            let mut tf = Probe::open(&p).map_err(|x| x.to_string())?.read().map_err(|x| x.to_string())?;
-            if tf.primary_tag().is_none() { let tt = tf.primary_tag_type(); tf.insert_tag(lofty::tag::Tag::new(tt)); }
-            let tag = tf.primary_tag_mut().unwrap();
-            set_or_remove(tag, ItemKey::AlbumArtist, &e.before.album_artist); set_or_remove(tag, ItemKey::Year, &e.before.year);
-            match &e.before.genre { Some(g) => tag.set_genre(g.clone()), None => { tag.remove_genre(); } }
-            set_or_remove(tag, ItemKey::Label, &e.before.label);
-            tag.remove_picture_type(lofty::picture::PictureType::CoverFront);
-            if let Some(cf) = &e.cover_file { if let Ok(bytes) = fs::read(cf) { let mime = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) { lofty::picture::MimeType::Png } else { lofty::picture::MimeType::Jpeg };
-                tag.push_picture(lofty::picture::Picture::new_unchecked(lofty::picture::PictureType::CoverFront, Some(mime), None, bytes)); } }
-            tag.save_to_path(&p, lofty::config::WriteOptions::default()).map_err(|x| x.to_string())?; n += 1;
-        }
+        for e in &b.entries { restore_entry(&app, e)?; n += 1; }
         b.undone = true; let _ = fs::write(&f, serde_json::to_vec_pretty(&b).unwrap_or_default());
         Ok(n)
     }).await.map_err(|e| e.to_string())?
@@ -606,16 +799,169 @@ async fn undo_tags(app: AppHandle, id: String) -> Result<usize, String> {
 
 // ---------- mini reproductor fijo: una cápsula pequeña siempre encima de todo ----------
 #[tauri::command]
-fn toggle_mini(app: AppHandle) -> Result<bool, String> {
+async fn toggle_mini(app: AppHandle) -> Result<bool, String> {
+    // async: en Windows, crear una ventana desde un comando síncrono puede quedarse trabado.
+    // La ventana mini usa los mismos ajustes del motor web que la principal: si no, WebView2 no la deja abrir.
     if let Some(w) = app.get_webview_window("mini") { let _ = w.close(); return Ok(false); }
     let w = tauri::WebviewWindowBuilder::new(&app, "mini", tauri::WebviewUrl::App("mini.html".into()))
+        .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-gpu-rasterization --ignore-gpu-blocklist --enable-zero-copy")
         .title("Groma mini").inner_size(360.0, 104.0).min_inner_size(260.0, 84.0).max_inner_size(520.0, 520.0)
         .decorations(false).transparent(true).always_on_top(true).resizable(true).skip_taskbar(true).shadow(false)
         .build().map_err(|e| e.to_string())?;
     let _ = w.set_focus();
     Ok(true)
 }
+// El mini reproductor crece o se encoge hacia arriba: el borde de abajo queda donde lo dejaste.
+// Solo cambia el alto de su propia ventana; si tú la agrandaste a mano (vista alta), no la toca.
+#[tauri::command]
+fn mini_height(app: AppHandle, h: f64) -> Result<(), String> {
+    let w = app.get_webview_window("mini").ok_or("El mini reproductor no está abierto")?;
+    let h = h.clamp(84.0, 180.0);
+    let sf = w.scale_factor().map_err(|e| e.to_string())?;
+    let size = w.inner_size().map_err(|e| e.to_string())?;
+    if size.height as f64 / sf > 181.0 { return Ok(()); }
+    let pos = w.outer_position().map_err(|e| e.to_string())?;
+    let new_h = (h * sf).round() as i32;
+    let dy = new_h - size.height as i32;
+    if dy == 0 { return Ok(()); }
+    w.set_size(tauri::PhysicalSize::new(size.width, new_h as u32)).map_err(|e| e.to_string())?;
+    w.set_position(tauri::PhysicalPosition::new(pos.x, pos.y - dy)).map_err(|e| e.to_string())?;
+    Ok(())
+}
 #[tauri::command]
 fn show_main(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
+}
+
+// ---------- playlists: exportar e importar archivos de texto ----------
+// Solo archivos de playlist (.csv, .m3u8, .m3u, .txt). Groma nunca escribe encima de un archivo de música:
+// si el nombre que elegiste ya existe y no es uno de esos tipos, no se guarda.
+fn playlist_ext_ok(p: &Path) -> bool {
+    matches!(p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("csv") | Some("m3u8") | Some("m3u") | Some("txt"))
+}
+#[tauri::command]
+fn export_playlist(path: String, text: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if !playlist_ext_ok(&p) { return Err("Solo se guardan archivos .csv, .m3u8 o .txt.".into()); }
+    if text.len() > 20 * 1024 * 1024 { return Err("La playlist es demasiado grande.".into()); }
+    if p.is_dir() { return Err("Ese nombre es una carpeta.".into()); }
+    let tmp = p.with_extension("groma-tmp");
+    std::fs::write(&tmp, text.as_bytes()).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &p).map_err(|e| { let _ = std::fs::remove_file(&tmp); e.to_string() })
+}
+#[tauri::command]
+fn import_playlist_file(path: String) -> Result<String, String> {
+    let p = PathBuf::from(&path);
+    if !playlist_ext_ok(&p) { return Err("Groma lee playlists en .csv, .m3u8, .m3u o .txt.".into()); }
+    let m = std::fs::metadata(&p).map_err(|e| e.to_string())?;
+    if m.len() > 10 * 1024 * 1024 { return Err("El archivo es demasiado grande para una playlist.".into()); }
+    let b = std::fs::read(&p).map_err(|e| e.to_string())?;
+    let b = b.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&b);
+    Ok(String::from_utf8_lossy(b).into_owned())
+}
+
+// ---------- AcoustID: reconocer una canción por cómo suena ----------
+// Cada persona usa su propia clave de aplicación de AcoustID (se guarda en el Administrador de credenciales de Windows,
+// nunca en el código). Groma solo LEE el archivo de audio para calcular la huella; no lo cambia.
+static AC_KEY: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
+fn ac_entry() -> Result<keyring::Entry, String> { keyring::Entry::new("Groma", "acoustid").map_err(|e| e.to_string()) }
+fn ac_key() -> Option<String> {
+    let mut g = AC_KEY.lock().ok()?;
+    if g.is_none() { *g = Some(ac_entry().ok().and_then(|e| e.get_password().ok())); }
+    g.clone().flatten()
+}
+fn ac_post(form: &[(&str, &str)]) -> Result<serde_json::Value, String> {
+    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(25)).build();
+    let r = agent.post("https://api.acoustid.org/v2/lookup").set("User-Agent", concat!("Groma/", env!("CARGO_PKG_VERSION"), " ( https://github.com/renasarenasalt/groma )")).send_form(form);
+    let body = match r { Ok(x) => x.into_string().map_err(|e| e.to_string())?, Err(ureq::Error::Status(_, x)) => x.into_string().map_err(|e| e.to_string())?, Err(e) => return Err(e.to_string()) };
+    serde_json::from_str(&body).map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn acoustid_connect(key: String) -> Result<(), String> {
+    let k = key.trim().to_string();
+    if k.len() < 6 || k.len() > 40 || !k.chars().all(|c| c.is_ascii_alphanumeric()) { return Err("Eso no parece una clave de AcoustID: son unas 10 letras y números, sin espacios.".into()); }
+    tauri::async_runtime::spawn_blocking(move || {
+        // una consulta de prueba con una huella vacía: AcoustID responde "clave inválida" (código 4) si la clave no sirve
+        let v = ac_post(&[("client", &k), ("duration", "200"), ("fingerprint", "AQAAAA")])?;
+        if v["error"]["code"].as_i64() == Some(4) { return Err("AcoustID no aceptó esa clave. Revisa que copiaste la clave de la aplicación (API key).".into()); }
+        ac_entry()?.set_password(&k).map_err(|e| format!("No pude guardar la clave en Windows: {}", e))?;
+        if let Ok(mut g) = AC_KEY.lock() { *g = Some(Some(k)); }
+        Ok(())
+    }).await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+fn acoustid_status() -> bool { ac_key().is_some() }
+#[tauri::command]
+fn acoustid_disconnect() -> Result<(), String> {
+    if let Ok(e) = ac_entry() { let _ = e.delete_credential(); }
+    if let Ok(mut g) = AC_KEY.lock() { *g = Some(None); }
+    Ok(())
+}
+// la huella de los primeros 120 segundos, como la calcula fpcalc
+fn ac_fingerprint(path: &Path) -> Result<String, String> {
+    use symphonia::core::{audio::SampleBuffer, codecs::DecoderOptions, formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint};
+    use rusty_chromaprint::{Configuration, Fingerprinter, FingerprintCompressor};
+    let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mss = MediaSourceStream::new(Box::new(f), Default::default());
+    let mut hint = Hint::new(); if let Some(e) = path.extension().and_then(|e| e.to_str()) { hint.with_extension(e); }
+    let probed = symphonia::default::get_probe().format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default()).map_err(|e| format!("No pude leer el audio: {}", e))?;
+    let mut fmt = probed.format;
+    let track = fmt.default_track().ok_or("El archivo no tiene audio")?.clone();
+    let mut dec = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(|e| format!("Groma no sabe leer este formato de audio: {}", e))?;
+    let rate = track.codec_params.sample_rate.ok_or("No sé la frecuencia del audio")?;
+    let ch = track.codec_params.channels.map(|c| c.count()).unwrap_or(2) as u32;
+    let cfg = Configuration::preset_test2();
+    let mut pr = Fingerprinter::new(&cfg); pr.start(rate, ch).map_err(|e| format!("{:?}", e))?;
+    let limit = rate as u64 * ch as u64 * 120; let mut fed: u64 = 0; let mut buf: Option<SampleBuffer<i16>> = None;
+    while fed < limit {
+        let pk = match fmt.next_packet() { Ok(p) => p, Err(_) => break };
+        if pk.track_id() != track.id { continue; }
+        let d = match dec.decode(&pk) { Ok(d) => d, Err(symphonia::core::errors::Error::DecodeError(_)) => continue, Err(_) => break };
+        if buf.as_ref().map(|b| b.capacity() < d.capacity() * d.spec().channels.count()).unwrap_or(true) { buf = Some(SampleBuffer::<i16>::new(d.capacity() as u64, *d.spec())); }
+        let b = buf.as_mut().unwrap(); b.copy_interleaved_ref(d);
+        let s = b.samples(); let take = ((limit - fed) as usize).min(s.len()); pr.consume(&s[..take]); fed += take as u64;
+    }
+    pr.finish();
+    if fed < rate as u64 * ch as u64 * 10 { return Err("La canción es demasiado corta para reconocerla.".into()); }
+    let raw = FingerprintCompressor::from(&cfg).compress(pr.fingerprint());
+    use base64::Engine; Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw))
+}
+#[tauri::command]
+async fn acoustid_lookup(path: String, duration: f64) -> Result<String, String> {
+    let key = ac_key().ok_or("Conecta AcoustID en Ajustes primero.")?;
+    let p = PathBuf::from(&path);
+    let audio = matches!(p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("mp3" | "flac" | "m4a" | "mp4" | "aac" | "ogg" | "oga" | "opus" | "wav" | "alac"));
+    if !audio || !p.is_file() { return Err("Ese archivo no es una canción.".into()); }
+    tauri::async_runtime::spawn_blocking(move || {
+        let fp = ac_fingerprint(&p)?;
+        let dur = format!("{}", duration.round().max(1.0) as u64);
+        let v = ac_post(&[("client", &key), ("duration", &dur), ("fingerprint", &fp), ("meta", "recordings releasegroups")])?;
+        if v["error"]["code"].as_i64() == Some(4) { return Err("AcoustID ya no acepta tu clave. Conéctala otra vez en Ajustes.".into()); }
+        Ok(v.to_string())
+    }).await.map_err(|e| e.to_string())?
+}
+
+// ---------- copias repetidas: mandar a la papelera de Windows la copia que elegiste ----------
+// Solo copias: cada archivo va con la copia que se queda, y Groma revisa que las dos estén en tu biblioteca,
+// que la que se queda exista, y que sean la misma canción (mismo título y casi la misma duración).
+// Van a la Papelera de reciclaje, así que puedes recuperarlas desde ahí.
+#[derive(Deserialize)]
+pub struct CopyPair { keep: String, path: String }
+#[tauri::command]
+async fn trash_copies(app: AppHandle, pairs: Vec<CopyPair>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let c = read_cache(&app);
+        let mut go: Vec<PathBuf> = Vec::new();
+        for pr in &pairs {
+            if pr.keep == pr.path { return Err("No se puede mandar a la papelera la copia que se queda.".into()); }
+            let k = known_track(&app, &pr.keep)?; let p = known_track(&app, &pr.path)?;
+            if !k.is_file() { return Err(format!("La copia que se queda ya no está: {}", pr.keep)); }
+            let (a, b) = match (c.files.get(&pr.keep), c.files.get(&pr.path)) { (Some(a), Some(b)) => (&a.track, &b.track), _ => return Err("Groma no conoce uno de esos archivos".into()) };
+            if a.title.trim().to_lowercase() != b.title.trim().to_lowercase() || (a.duration - b.duration).abs() >= 3.0 { return Err(format!("{} no parece una copia de la misma canción. No mandé nada a la papelera.", b.file_name)); }
+            if !go.contains(&p) { go.push(p); }
+        }
+        if go.is_empty() { return Ok(0); }
+        trash::delete_all(&go).map_err(|e| format!("No pude mandar los archivos a la papelera: {}", e))?;
+        Ok(go.len())
+    }).await.map_err(|e| e.to_string())?
 }
