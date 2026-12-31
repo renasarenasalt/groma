@@ -500,8 +500,6 @@ fn open_link(url: String) -> Result<(), String> {
     r.map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// Muestra el archivo de música en el administrador de archivos del sistema.
-#[tauri::command]
 fn thumbnail_cache_paths(app: &AppHandle, path: &str, size: u32) -> Result<(PathBuf, PathBuf, String), String> {
     if size != 320 && size != 720 { return Err("tamaño de miniatura no válido".into()); }
     let source = Path::new(path);
@@ -522,7 +520,7 @@ fn thumbnail_cache_paths(app: &AppHandle, path: &str, size: u32) -> Result<(Path
 fn read_cover_thumbnail(app: AppHandle, path: String, size: u32) -> Result<Vec<u8>, String> {
     let (image, stamp, signature) = thumbnail_cache_paths(&app, &path, size)?;
     if fs::read_to_string(stamp).ok().as_deref() != Some(signature.as_str()) { return Ok(Vec::new()); }
-    fs::read(image).or_else(|_| Ok(Vec::new()))
+    match fs::read(image) { Ok(bytes) => Ok(bytes), Err(_) => Ok(Vec::new()) }
 }
 
 /// Persiste en la caché de Groma la miniatura WebP ya reducida por la interfaz.
@@ -540,6 +538,8 @@ fn write_cover_thumbnail(app: AppHandle, path: String, size: u32, bytes: Vec<u8>
     fs::rename(&stamp_tmp, &stamp).map_err(|e| e.to_string())
 }
 
+/// Muestra la carpeta que contiene el archivo de música.
+#[tauri::command]
 fn reveal_in_folder(path: String) -> Result<(), String> {
     let target = Path::new(&path);
     if !target.is_file() {
