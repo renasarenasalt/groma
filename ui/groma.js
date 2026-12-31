@@ -1903,8 +1903,11 @@ function songList(list, o = {}) {
       else if (e.shiftKey && selAnchor >= 0) { SEL = new Set(list.slice(Math.min(selAnchor, k), Math.max(selAnchor, k) + 1)); }
       else { SEL = new Set([i]); selAnchor = k; }
       L.paint(true);
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (cur() !== LIB.tracks[i]) playList(list, k);
+        else if (deck.paused || TT.mode === 'stop') ttPlay();
+      }
     });
-    r.addEventListener('dblclick', () => playList(list, k));
     GRAV.hold(r, e => { if (!SEL.has(i)) { SEL = new Set([i]); selAnchor = k; } ctxSong(e, i, k, o); L.paint(true); });
     dragSrc(r, () => (SEL.has(i) ? list.filter(x => SEL.has(x)) : [i]), t.t);
     // en una playlist, soltar canciones sobre una fila las mueve a ese lugar
@@ -2899,8 +2902,14 @@ function showCtx(e, title, items) {
 }
 document.addEventListener('pointerdown', e => { if (ctxEl && !ctxEl.contains(e.target)) hideCtx(); }, true);
 const plMenu = idxs => () => [...PL.map(pl => ({ label: pl.name, icon: pl.id === FAV ? 'star' : 'list', act: () => addToPl(pl, idxs) })), '-', { label: 'Nueva playlist', icon: 'plus', act: () => { const inp = h('input', { class: 'sel', style: { width: '100%', padding: '0 12px', backgroundImage: 'none' }, maxlength: 80, placeholder: 'Nombre de la playlist', 'aria-label': 'Nombre de la playlist' }); confirmBox('Nueva playlist', inp, 'Crear', () => { const v = inp.value.trim(); if (v) newPl(v, idxs); }); setTimeout(() => inp.focus(), 30); } }];
+function revealInFolder(path) {
+  if (!path) { toast('No encontré el archivo de música.'); return; }
+  invoke('reveal_in_folder', { path }).catch(() => toast('No pude abrir la carpeta del archivo.'));
+}
 function ctxTracks(e, idxs, title, o) {
   const items = [{ label: 'Reproducir', icon: 'play', act: () => playList(idxs) }, { label: 'Aleatorio', icon: 'shuffle', act: () => playList(idxs, 0, true) }, '-', { label: 'Suena después', icon: 'next', act: () => playNext(idxs) }, { label: 'Agregar a la cola', icon: 'queue', act: () => addQueue(idxs) }, { label: 'Agregar a playlist…', icon: 'plus', sub: plMenu(idxs) }];
+  const firstTrack = idxs.length ? LIB.tracks[idxs[0]] : null;
+  if (firstTrack) items.push('-', { label: 'Abrir en carpeta', icon: 'folder', act: () => revealInFolder(firstTrack.path) });
   if (o.album && S.web !== false && S.wVinyl !== false && typeof chooseVinyl === 'function') items.push({ label: 'Elegir vinilo', icon: 'disc', act: () => chooseVinyl(o.album) });
   if (o.album) items.push('-', { label: `Ir a ${o.album.a}`, icon: 'user', act: () => go({ v: 'artist', k: LIB.artists[LIB.tracks[o.album.tracks[0]].ar].key }) });
   showCtx(e, title, items);
@@ -2910,7 +2919,7 @@ function ctxSong(e, i, k, o) {
   const items = [{ label: 'Reproducir', icon: 'play', act: () => sel.length > 1 ? playList(sel) : playList(o.list || lists.find(l => l.list.includes(i)).list, k) }, { label: 'Suena después', icon: 'next', act: () => playNext(sel) }, { label: 'Agregar a la cola', icon: 'queue', act: () => addQueue(sel) }, { label: 'Agregar a playlist…', icon: 'plus', sub: plMenu(sel) }];
   if (o.pl) items.push({ label: sel.length > 1 ? `Quitar ${sel.length} de ${o.pl.name}` : `Quitar de ${o.pl.name}`, icon: 'x', act: () => { const rm = new Set(sel.map(x => LIB.tracks[x].path)); o.pl.paths = o.pl.paths.filter(p => !rm.has(p)); if (o.pl.id === FAV) o.pl.set = new Set(o.pl.paths); savePL(); renderPLs(); render(false, true); } });
   if (sel.length === 1 && t.copies && t.copies.length > 1) items.push({ label: `Copias (${t.copies.length})`, icon: 'list', act: () => DUPES.one(t) });
-  if (sel.length === 1) items.push('-', { label: 'Ir al álbum', icon: 'disc', act: () => go({ v: 'album', k: LIB.albums[t.al].key }) }, { label: 'Ir al artista', icon: 'user', act: () => go({ v: 'artist', k: LIB.artists[t.ar].key }) }, { label: 'Ir a la carpeta', icon: 'folder', act: () => go({ v: 'folder', k: t.dir }) });
+  if (sel.length === 1) items.push('-', { label: 'Ir al álbum', icon: 'disc', act: () => go({ v: 'album', k: LIB.albums[t.al].key }) }, { label: 'Ir al artista', icon: 'user', act: () => go({ v: 'artist', k: LIB.artists[t.ar].key }) }, { label: 'Ir a la carpeta', icon: 'folder', act: () => go({ v: 'folder', k: t.dir }) }, { label: 'Abrir en carpeta', icon: 'folder', act: () => revealInFolder(t.path) });
   showCtx(e, sel.length > 1 ? plural(sel.length, 'canción', 'canciones') : `${t.t}, ${t.a}`, items);
 }
 

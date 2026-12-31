@@ -500,6 +500,22 @@ fn open_link(url: String) -> Result<(), String> {
     r.map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Muestra el archivo de música en el administrador de archivos del sistema.
+#[tauri::command]
+fn reveal_in_folder(path: String) -> Result<(), String> {
+    let target = Path::new(&path);
+    if !target.is_file() {
+        return Err("archivo no encontrado".into());
+    }
+    #[cfg(target_os = "windows")]
+    let result = std::process::Command::new("explorer.exe").arg(format!("/select,{}", target.display())).spawn();
+    #[cfg(target_os = "macos")]
+    let result = std::process::Command::new("open").arg("-R").arg(target).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let result = std::process::Command::new("xdg-open").arg(target.parent().unwrap_or(target)).spawn();
+    result.map(|_| ()).map_err(|e| e.to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         // una sola Groma a la vez: si la abres otra vez, se muestra la que ya está abierta
@@ -508,7 +524,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, open_link, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
+        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Groma");
 }
