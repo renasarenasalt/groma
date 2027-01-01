@@ -32,10 +32,13 @@ jobs:
       - run: npm ci
 
       - name: Preparar el proyecto de Android
-        env:
-          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
         run: |
-          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          # el NDK viene en la máquina de GitHub; si la variable falta, se toma el más nuevo de la carpeta del SDK
+          NDK="${ANDROID_NDK_LATEST_HOME:-}"
+          if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then NDK=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1); fi
+          echo "NDK: $NDK"
+          export NDK_HOME="$NDK"
+          echo "NDK_HOME=$NDK" >> "$GITHUB_ENV"
           npx tauri android init --ci
 
       # la llave que firma el APK se guarda en la caché del repo, así cada APK nuevo se instala encima del anterior
