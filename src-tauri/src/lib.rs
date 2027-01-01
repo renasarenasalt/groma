@@ -562,7 +562,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
+        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Groma");
 }
@@ -860,7 +860,7 @@ async fn toggle_mini(app: AppHandle) -> Result<bool, String> {
     if let Some(w) = app.get_webview_window("mini") { let _ = w.close(); return Ok(false); }
     let w = tauri::WebviewWindowBuilder::new(&app, "mini", tauri::WebviewUrl::App("mini.html".into()))
         .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-gpu-rasterization --ignore-gpu-blocklist --enable-zero-copy")
-        .title("Groma mini").inner_size(360.0, 104.0).min_inner_size(260.0, 84.0).max_inner_size(520.0, 520.0)
+        .title("Groma mini").inner_size(360.0, 104.0).min_inner_size(96.0, 56.0).max_inner_size(520.0, 520.0)
         .decorations(false).transparent(true).always_on_top(true).resizable(true).skip_taskbar(true).shadow(false)
         .build().map_err(|e| e.to_string())?;
     let _ = w.set_focus();
@@ -891,7 +891,7 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn mini_height(app: AppHandle, h: f64) -> Result<(), String> {
     let w = app.get_webview_window("mini").ok_or("El mini reproductor no está abierto")?;
-    let h = h.clamp(84.0, 180.0);
+    let h = h.clamp(56.0, 180.0);
     let sf = w.scale_factor().map_err(|e| e.to_string())?;
     let size = w.inner_size().map_err(|e| e.to_string())?;
     if size.height as f64 / sf > 181.0 { return Ok(()); }
@@ -901,6 +901,26 @@ fn mini_height(app: AppHandle, h: f64) -> Result<(), String> {
     if dy == 0 { return Ok(()); }
     w.set_size(tauri::PhysicalSize::new(size.width, new_h as u32)).map_err(|e| e.to_string())?;
     w.set_position(tauri::PhysicalPosition::new(pos.x, pos.y - dy)).map_err(|e| e.to_string())?;
+    Ok(())
+}
+// Los modos del mini: normal (360 × 104), compacto (300 × 60) y vinilo (112 × 112, abajo a la izquierda de la pantalla).
+// Solo cambia el tamaño y el lugar de su propia ventana.
+#[tauri::command]
+fn mini_mode(app: AppHandle, mode: String) -> Result<(), String> {
+    let w = app.get_webview_window("mini").ok_or("El mini reproductor no está abierto")?;
+    let (mw, mh) = match mode.as_str() { "compacto" => (300.0, 60.0), "vinilo" => (112.0, 112.0), _ => (360.0, 104.0) };
+    let sf = w.scale_factor().map_err(|e| e.to_string())?;
+    let size = w.inner_size().map_err(|e| e.to_string())?;
+    let pos = w.outer_position().map_err(|e| e.to_string())?;
+    let (nw, nh) = ((mw * sf).round() as u32, (mh * sf).round() as u32);
+    w.set_size(tauri::PhysicalSize::new(nw, nh)).map_err(|e| e.to_string())?;
+    if mode == "vinilo" {
+        if let Ok(Some(m)) = w.current_monitor() { let a = m.work_area(); let pad = (20.0 * sf) as i32;
+            let _ = w.set_position(tauri::PhysicalPosition::new(a.position.x + pad, a.position.y + a.size.height as i32 - nh as i32 - pad)); }
+    } else {
+        // el borde de abajo queda donde estaba
+        let _ = w.set_position(tauri::PhysicalPosition::new(pos.x, pos.y + size.height as i32 - nh as i32));
+    }
     Ok(())
 }
 #[tauri::command]

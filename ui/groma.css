@@ -962,6 +962,8 @@ html.mica .app.bp-xs::before { left: 0; }
 .pk-well { -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent 100%); mask-image: radial-gradient(closest-side, #000 72%, transparent 100%); }
 /* la cápsula se lee siempre: debajo de los controles el fondo queda calmado y oscuro; la gravedad se nota en el borde y en el halo de alrededor */
 .pocket.pk-on { background: linear-gradient(180deg, rgba(22,22,27,.52), rgba(12,12,16,.64)) !important; backdrop-filter: blur(14px) var(--pk-lens) saturate(1.1) !important; -webkit-backdrop-filter: blur(14px) var(--pk-lens) saturate(1.1) !important; }
+/* el jalón llega a todo el borde de la cápsula, también a las puntas: el mapa ya se apaga solo al alejarse, así que no hace falta recortarlo en óvalo */
+.pk-well { -webkit-mask: none !important; mask: none !important; }
 
 /* Groma: la distribución de la ventana. El estilo vive en gravity.css. */
 
@@ -1137,6 +1139,20 @@ svg.isle-neck path { fill: rgba(16,16,20,.86); }
 .about .credits a { color: var(--text); text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; }
 .about .srclink { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 0; background: none; border: 0; color: var(--dim); font: 500 12px/1.3 var(--font); cursor: pointer; }
 .about .srclink:hover { color: var(--text); } .about .srclink .ghm svg { width: 16px; height: 16px; display: block; }
+
+/* la isla se puede agarrar: jalarla hacia abajo la guarda dentro de la barra */
+.isle.on { pointer-events: auto; cursor: grab; touch-action: none; } .isle.drag { cursor: grabbing; }
+/* la gota de cristal: asoma del centro de la barra cuando la letra está guardada */
+.gdrop { position: absolute; z-index: 4; opacity: 0; pointer-events: none; }
+.gdrop.show { opacity: 1; }
+.gdrop-hit { position: absolute; z-index: 7; width: 52px; height: 40px; padding: 0; border: 0; background: none; border-radius: 20px 20px 6px 6px; cursor: grab; touch-action: none; display: none; }
+.gdrop-hit.show { display: block; }
+.gdrop-hit:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.gdrop-shine { position: absolute; z-index: 6; pointer-events: none; opacity: 0; image-rendering: auto; }
+.gdrop-shine.show { opacity: 1; }
+.gdrop-hit.drag { cursor: grabbing; }
+.reduce .isle-tab { transition: opacity .2s; }
+.isle { user-select: none; -webkit-user-select: none; }
 
 
   /* ---------- Bienvenida ---------- */

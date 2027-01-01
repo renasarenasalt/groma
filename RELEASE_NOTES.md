@@ -6,34 +6,19 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
-- **Play más rápido:** Groma prepara la canción al pasar el cursor y empieza a reproducir antes de repintar la lista. Se conserva el arranque gradual del tocadiscos.
-- **Scroll más suave:** la rueda avanza con una desaceleración ligera en el contenido principal.
+- **La letra se guarda en una gota de cristal:** jala la isla de letra hacia abajo y la barra la atrae; queda como una gota de vidrio en el centro de la barra. Jálala hacia arriba, o tócala, y se estira, se suelta y vuelve a ser la isla.
+- **Mini con tres modos:** mantén presionado el mini reproductor. Normal (con una viñeta para abrir, cerrar o agrandar la letra), compacto (nombre, avance, volumen y letra) o vinilo (solo el disco, abajo a la izquierda, con el avance en el anillo).
+- **Más gravedad:** lo que pasa cerca de la barra de abajo y de los botones redondos de arriba se jala más fuerte hacia ellos, con el color abierto en el borde.
+- **Versión en Acerca de:** ahora muestra siempre la versión instalada.
 
+## Lo que trajo de la 0.3.41 a la 0.3.49
 
-- **Miniaturas persistentes corregidas:** Groma convierte correctamente los bytes recuperados del caché y muestra las portadas guardadas al volver a abrir.
-
-
-- **Portadas visibles sin esperar al caché:** Groma muestra la miniatura en cuanto la procesa y la guarda en segundo plano para los próximos inicios.
-
-
-- **Miniaturas persistentes:** Groma conserva las portadas pequeñas en su caché local y las reutiliza al abrir. Si cambia una portada, vuelve a generar su miniatura.
-- **Abrir en carpeta:** el menú contextual abre directamente la carpeta que contiene la canción.
-
-
-- **Miniaturas que se conservan:** Groma guarda copias pequeñas de las portadas en su caché local y las reutiliza al abrir. Si cambia la imagen original, vuelve a generar la miniatura.
-
-
-- **Abrir en carpeta corregido:** ahora abre directamente la carpeta que contiene la canción elegida desde el menú contextual.
-
-
-- **Un clic para reproducir:** las canciones empiezan con un clic. Ctrl y Shift siguen disponibles para seleccionar varias.
-- **Abrir en carpeta:** el menú contextual de canciones, álbumes y artistas puede mostrar el archivo en el explorador del sistema.
-
-- **Reanudación más estable:** el arranque y el frenado del audio ya no dependen de la animación de pantalla, que puede pararse al minimizar Groma. Si el audio falla, ahora verás el error y el estado de carga.
-
-- **El disco frena y arranca:** al pausar, la música baja de velocidad y de tono junto con el vinilo hasta quedarse quieta, como un tocadiscos. Al dar play arranca desde abajo hasta sonar normal. Solo cambia cómo Groma reproduce: tus archivos no se tocan.
-- **Gira a 33 1/3:** el vinilo gira a la velocidad de un plato de verdad, así los discos especiales se ven como en el tocadiscos.
-- **Se puede apagar:** Ajustes, Reproducción, El disco frena y arranca.
+- **El disco frena y arranca:** al pausar, la música baja de velocidad y de tono junto con el vinilo, como un tocadiscos; al dar play arranca desde abajo. El vinilo gira a 33 1/3. Se apaga en Ajustes, Reproducción.
+- **Play más rápido:** Groma prepara la canción al pasar el cursor, y un clic la reproduce. Ctrl y Shift siguen sirviendo para elegir varias.
+- **Portadas al instante:** Groma guarda miniaturas de las portadas en su propia carpeta y las reutiliza al abrir. Si cambia una portada, rehace su miniatura.
+- **Abrir en carpeta:** el menú de canciones, álbumes y artistas muestra el archivo en el explorador.
+- **Scroll más suave** con la rueda del mouse.
+- **Reanudación más estable:** el frenado y el arranque siguen bien aunque minimices Groma, y si el audio falla, Groma dice por qué.
 
 ## Lo que trajo la 0.3.40
 

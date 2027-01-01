@@ -481,7 +481,8 @@ const FERRO = (() => {
    Física: se jala con liga (L·tanh(d/L), L = 70) y vuelve con resorte k = 140 sin rebote, se aplasta con la velocidad,
    la esquina que jalas se agranda más, y al subirla sobre una lista se imanta a cada fila; al soltar, suena esa fila. */
 const POCKET = (() => {
-  const NS = 'http://www.w3.org/2000/svg', BASE = { zoom: 2.10, blur: 0.54, ab: 0.21, grain: 0.27, grav: 6, reach: 30, shadow: .42 };
+  const NS = 'http://www.w3.org/2000/svg', BASE = { zoom: 2.10, blur: 0.54, ab: 0.21, grain: 0.27, grav: 16, reach: 24, shadow: .42, barrel: .55, chroma: 16, wchroma: 7, fall: 2.6 };
+  // valores de antes, por si hay que volver: grav 6, reach 30, barrel .34, chroma 0, wchroma 0, fall 0 (curva suave)
   const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', 0); svg.setAttribute('height', 0); svg.style.position = 'absolute'; const defs = document.createElementNS(NS, 'defs'); svg.append(defs);
   document.body ? document.body.append(svg) : addEventListener('DOMContentLoaded', () => document.body.append(svg));
   const ok = CSS.supports('backdrop-filter', 'url(#x)') || CSS.supports('-webkit-backdrop-filter', 'url(#x)');
@@ -492,34 +493,42 @@ const POCKET = (() => {
   // el mapa de la lente: para cada punto, de dónde toma la luz (la misma cuenta que el sombreador de tu concepto)
   function lensMaps(w, h, r, fx) {
     const bx = w / 2, by = h / 2, minHalf = Math.max(Math.min(bx, by), 1), z0 = BASE.zoom, focus = fx * bx * .8;
-    const off = new Float32Array(w * h * 2), edge = new Float32Array(w * h); let mx = 1;
+    const off = new Float32Array(w * h * 2), edge = new Float32Array(w * h), cro = new Float32Array(w * h * 2); let mx = 1;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const rx = x + .5 - bx, ry = y + .5 - by, sd = sdBox(rx, ry, bx, by, r), k = y * w + x;
       if (sd >= 0) continue;
       const en = Math.min(1, Math.max(0, 1 + sd / minHalf)), cF = corner(rx, ry, bx, by, r), rc = Math.min(1, en * (.76 + .36 * cF));
       const fr = rx - focus, near = fx ? Math.exp(-(fr * fr + ry * ry) / Math.max(bx * by * .9, 1)) : 0;
-      const z = z0 * (1 + (.18 * cF * en + .6 * near)), barrel = 1 + .34 * rc * rc * (z0 - .85);
+      const z = z0 * (1 + (.18 * cF * en + .6 * near)), barrel = 1 + BASE.barrel * rc * rc * (z0 - .85);
       const sx = focus * .35 + (rx - focus * .35) / Math.max(z, .5) / barrel, sy = ry / Math.max(z, .5) / barrel;
       off[k * 2] = sx - rx; off[k * 2 + 1] = sy - ry; mx = Math.max(mx, Math.abs(sx - rx), Math.abs(sy - ry));
       const e = rc * rc * (3 - 2 * rc); edge[k] = Math.pow(e, 1.45);
+      // el color se separa solo en el borde: rojo hacia afuera, azul hacia dentro, como el canto de un lente
+      const [nx, ny] = nrm(rx, ry, bx, by, r), cw = Math.pow(Math.min(1, Math.max(0, (en - .35) / .65)), 2); cro[k * 2] = nx * cw; cro[k * 2 + 1] = ny * cw;
     }
     const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data;
     const m = document.createElement('canvas'); m.width = w; m.height = h; const gm = m.getContext('2d'), mi = gm.createImageData(w, h), md = mi.data;
+    const cc = document.createElement('canvas'); cc.width = w; cc.height = h; const gc = cc.getContext('2d'), ci = gc.createImageData(w, h), cd = ci.data;
+    for (let k = 0; k < w * h; k++) { cd[k * 4] = 128 + cro[k * 2] * 127; cd[k * 4 + 1] = 128 + cro[k * 2 + 1] * 127; cd[k * 4 + 2] = 128; cd[k * 4 + 3] = 255; }
+    gc.putImageData(ci, 0, 0);
     for (let k = 0; k < w * h; k++) { d[k * 4] = 128 + off[k * 2] / mx * 127; d[k * 4 + 1] = 128 + off[k * 2 + 1] / mx * 127; d[k * 4 + 2] = 128; d[k * 4 + 3] = 255; md[k * 4] = md[k * 4 + 1] = md[k * 4 + 2] = 255; md[k * 4 + 3] = edge[k] * 255; }
     g.putImageData(im, 0, 0); gm.putImageData(mi, 0, 0);
-    return { map: c.toDataURL(), mask: m.toDataURL(), scale: mx * 2 };
+    return { map: c.toDataURL(), mask: m.toDataURL(), cmap: cc.toDataURL(), scale: mx * 2 };
   }
   function lens(w, h, r, fx = 0) {
     w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h)); r = Math.min(Math.round(r), Math.floor(Math.min(w, h) / 2));
-    const key = `L${w}x${h}x${r}x${fx}`; if (cache.has(key)) return cache.get(key);
-    const { map, mask, scale } = lensMaps(w, h, r, fx), id = 'pk' + (n++), f = document.createElementNS(NS, 'filter');
+    const key = `L${w}x${h}x${r}x${fx}x${BASE.zoom}x${BASE.barrel}x${BASE.chroma}`; if (cache.has(key)) return cache.get(key);
+    const { map, mask, cmap, scale } = lensMaps(w, h, r, fx), id = 'pk' + (n++), f = document.createElementNS(NS, 'filter');
     [['id', id], ['x', 0], ['y', 0], ['width', w], ['height', h], ['filterUnits', 'userSpaceOnUse'], ['primitiveUnits', 'userSpaceOnUse'], ['color-interpolation-filters', 'sRGB']].forEach(([a, v]) => f.setAttribute(a, v));
     const ab = 1 + BASE.ab * .2, b0 = BASE.blur * 3.2, b1 = BASE.blur * (3.2 + 11.5);
     f.innerHTML = `<feImage href="${map}" x="0" y="0" width="${w}" height="${h}" result="m" preserveAspectRatio="none"/>
       <feImage href="${mask}" x="0" y="0" width="${w}" height="${h}" result="e" preserveAspectRatio="none"/>
-      <feDisplacementMap in="SourceGraphic" in2="m" scale="${(scale / ab).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dr"/>
+      <feImage href="${cmap}" x="0" y="0" width="${w}" height="${h}" result="cm" preserveAspectRatio="none"/>
+      <feDisplacementMap in="SourceGraphic" in2="m" scale="${(scale / ab).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dr0"/>
       <feDisplacementMap in="SourceGraphic" in2="m" scale="${scale.toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dg"/>
-      <feDisplacementMap in="SourceGraphic" in2="m" scale="${(scale * ab).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="db"/>
+      <feDisplacementMap in="SourceGraphic" in2="m" scale="${(scale * ab).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="db0"/>
+      <feDisplacementMap in="dr0" in2="cm" scale="${(-BASE.chroma).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dr"/>
+      <feDisplacementMap in="db0" in2="cm" scale="${BASE.chroma.toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="db"/>
       <feColorMatrix in="dr" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="r"/>
       <feColorMatrix in="dg" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="g"/>
       <feColorMatrix in="db" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="b"/>
@@ -531,18 +540,23 @@ const POCKET = (() => {
     defs.append(f); const v = `url(#${id})`; cache.set(key, v); return v;
   }
   // el pozo de afuera: el fondo se curva hacia la cápsula, cada vez menos al alejarse
-  function well(w, h, r) {
-    const R = Math.ceil(BASE.reach * 2.4), W = Math.round(w) + R * 2, H = Math.round(h) + R * 2, key = `W${W}x${H}x${r}`; if (cache.has(key)) return cache.get(key);
-    const bx = w / 2, by = h / 2, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), d = im.data, s = BASE.grav;
+  function well(w, h, r, o) {
+    const Q = Object.assign({}, BASE, o || {});
+    const R = Math.ceil(Q.reach * 2.4), W = Math.round(w) + R * 2, H = Math.round(h) + R * 2, key = `W${W}x${H}x${r}x${Q.grav}x${Q.reach}x${Q.fall}x${Q.wchroma}`; if (cache.has(key)) return cache.get(key);
+    const bx = w / 2, by = h / 2, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), d = im.data, s = Q.grav;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const rx = x + .5 - W / 2, ry = y + .5 - H / 2, sd = sdBox(rx, ry, bx, by, r), k = (y * W + x) * 4; let px = 0, py = 0;
-      if (sd >= 0) { const nr = sd / BASE.reach, [nx, ny] = nrm(rx, ry, bx, by, r), m = Math.exp(-nr * nr * 1.45); px = nx * m; py = ny * m; }
+      if (sd >= 0) { const nr = sd / Q.reach, [nx, ny] = nrm(rx, ry, bx, by, r), m = Q.fall ? Math.exp(-nr * Q.fall) : Math.exp(-nr * nr * 1.45); px = nx * m; py = ny * m; }
       d[k] = 128 + px * 127; d[k + 1] = 128 + py * 127; d[k + 2] = 128; d[k + 3] = 255;
     }
     g.putImageData(im, 0, 0);
     const id = 'pw' + (n++), f = document.createElementNS(NS, 'filter');
     [['id', id], ['x', 0], ['y', 0], ['width', W], ['height', H], ['filterUnits', 'userSpaceOnUse'], ['primitiveUnits', 'userSpaceOnUse'], ['color-interpolation-filters', 'sRGB']].forEach(([a, v]) => f.setAttribute(a, v));
-    f.innerHTML = `<feImage href="${c.toDataURL()}" x="0" y="0" width="${W}" height="${H}" result="m" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${(s * 2).toFixed(1)}" xChannelSelector="R" yChannelSelector="G"/>`;
+    // el jalón: cerca del borde jala fuerte y se suelta rápido; el color se abre un poco en la curva
+    const wc = Q.wchroma, jal = `<feImage href="${c.toDataURL()}" x="0" y="0" width="${W}" height="${H}" result="m" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${(s * 2).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dg"/>`;
+    f.innerHTML = wc ? jal + `<feDisplacementMap in="dg" in2="m" scale="${(-wc).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dr"/><feDisplacementMap in="dg" in2="m" scale="${wc.toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="db"/>
+      <feColorMatrix in="dr" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="r"/><feColorMatrix in="dg" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="g"/><feColorMatrix in="db" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="b"/>
+      <feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen"/>` : jal;
     defs.append(f); const v = { f: `url(#${id})`, R }; cache.set(key, v); return v;
   }
   // grano fino, como el de tu concepto (0,27)
@@ -608,7 +622,21 @@ const POCKET = (() => {
     const tint = c => el.style.setProperty('--pk-tint', c);
     el._pocket = { fit, tint }; return el._pocket;
   }
-  return { attach, ok, lens };
+  // el halo solo, sin arrastre: para los botones redondos de arriba, que también jalan lo que tienen cerca
+  const fits = new Set();
+  function halo(el, o = {}) {
+    if (el._halo || !ok) return; const wl = document.createElement('i'); wl.className = 'pk-well pk-halo'; wl.setAttribute('aria-hidden', 'true'); el.parentNode.insertBefore(wl, el);
+    const par = el.parentNode; if (getComputedStyle(par).position === 'static') par.style.position = 'relative';
+    const fit = () => { const r = el.getBoundingClientRect(), pr = par.getBoundingClientRect(); if (!r.width) return; const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, k = typeof S === 'object' && S.gravity != null ? S.gravity / 100 : 1;
+      if (k <= .02) { wl.style.display = 'none'; return; } wl.style.display = '';
+      const v = well(r.width, r.height, rad, { grav: (o.grav || BASE.grav * .6) * k, reach: o.reach || 16, wchroma: (o.wchroma != null ? o.wchroma : BASE.wchroma * .7) * k });
+      wl.style.setProperty('--pk-well', v.f); wl.style.setProperty('--pk-R', v.R + 'px');
+      wl.style.left = (r.left - pr.left + par.scrollLeft) + 'px'; wl.style.top = (r.top - pr.top + par.scrollTop) + 'px'; wl.style.width = r.width + 'px'; wl.style.height = r.height + 'px'; wl.style.borderRadius = rad + 'px'; };
+    el._halo = { fit }; fits.add(fit); new ResizeObserver(() => setTimeout(fit, 140)).observe(el); addEventListener('resize', () => setTimeout(fit, 140)); fit(); return el._halo;
+  }
+  // cambiar la fuerza del jalón y del color, y rehacer todo lo que ya está puesto
+  function tune(o) { Object.assign(BASE, o); fits.forEach(f => f()); document.querySelectorAll('.pocket').forEach(e => e._pocket && e._pocket.fit()); if (typeof GRAV === 'object') GRAV.refit(); }
+  return { attach, ok, lens, well, halo, tune, BASE };
 })();
 
 // lo que MusicBrainz identificó de canciones sin etiquetas (se ve en Groma; tus archivos no cambian)
@@ -1525,14 +1553,14 @@ const MINI = (() => {
   const dataURL = new Map(); let lastSent = 0, lyrSent = null;
   const toData = u => { if (!u) return Promise.resolve(null); if (dataURL.has(u)) return dataURL.get(u); const pr = fetch(u).then(r => r.blob()).then(b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); })).catch(() => null); dataURL.set(u, pr); if (dataURL.size > 20) dataURL.delete(dataURL.keys().next().value); return pr; };
   async function send() {
-    const t = curT(); const s = { title: t ? t.t : 'Nada sonando', artist: t ? shortArtists(t.a) : '', playing: !!P.playing, pos: deck.currentTime || 0, dur: deck.duration || (t && t.d) || 0, color: getComputedStyle(document.documentElement).getPropertyValue('--pc0').trim() || null, cover: null };
+    const t = curT(); const s = { title: t ? t.t : 'Nada sonando', artist: t ? shortArtists(t.a) : '', playing: !!P.playing, pos: deck.currentTime || 0, dur: deck.duration || (t && t.d) || 0, color: getComputedStyle(document.documentElement).getPropertyValue('--pc0').trim() || null, cover: null, vol: S.muted ? 0 : S.vol };
     if (t) { const al = LIB.albums[t.al]; s.cover = await coverURL(al.cover, true).then(toData); const d = DISC.forAlbum(al, WEB.peekVinyl(al)); s.disc = d && d.img ? await toData(d.img).catch(() => d.img) : null; }
     // la letra con tiempos viaja una sola vez por canción; el mini la sigue con su propio reloj
     if (t && t.path !== lyrSent) { lyrSent = t.path; s.lkey = t.path; s.lyr = null;
       try { const v = await lyricsFull(t); if (v && v.synced && !v.est) s.lyr = v.synced.map(x => ({ t: x.t, s: x.s || '' })); } catch (e) {} }
     TAURI.event.emit('groma-mini-state', s).catch(() => {});
   }
-  TAURI.event.listen('groma-mini-cmd', ({ payload: c }) => { if (c.act === 'hello') lyrSent = null; if (c.act === 'toggle') toggle(); else if (c.act === 'next') next(false); else if (c.act === 'prev') prev(); send(); });
+  TAURI.event.listen('groma-mini-cmd', ({ payload: c }) => { if (c.act === 'hello') lyrSent = null; if (c.act === 'vol') { setVol(+c.v || 0); return; } if (c.act === 'toggle') toggle(); else if (c.act === 'next') next(false); else if (c.act === 'prev') prev(); send(); });
   setInterval(() => { if (P.playing && Date.now() - lastSent > 900) { lastSent = Date.now(); send(); } }, 1000);
   return { send };
 })();
@@ -1583,6 +1611,8 @@ const WATCH = (() => { let lastT = -1, lastAt = 0, tries = 0, lastPath = null;
 const ISLE = (() => {
   const GAP = 10, H = 44; let el = null, neckP = null, svg = null, cur = null, rows = null, idx = -2, raf = 0;
   let up = { from: 0, to: 0, t0: 0 }, wid = { from: 150, to: 150, t0: 0 }, shown = false, lastLine = null;
+  // jalar la isla hacia abajo la guarda; la pestaña sobre la barra la vuelve a sacar
+  let dY = 0, back = null;
   const spring = (t, w = 12, z = .62) => { if (t <= 0) return 0; const wd = w * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t)); };
   const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3);
   const quiet = () => typeof reduce === 'function' ? reduce() : matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1593,10 +1623,24 @@ const ISLE = (() => {
     neckP = document.createElementNS('http://www.w3.org/2000/svg', 'path'); svg.append(neckP);
     el = h('div', { class: 'isle', role: 'status', 'aria-live': 'off' }, h('div', { class: 'dots' }, h('i'), h('i'), h('i')));
     main.append(svg, el);
+    let st = null;
+    el.addEventListener('pointerdown', e => { if (e.button !== 0 || !shown) return; st = { y: e.clientY, id: e.pointerId }; back = null; el.setPointerCapture(e.pointerId); el.classList.add('drag'); });
+    el.addEventListener('pointermove', e => { if (!st) return; const d = e.clientY - st.y; dY = d > 0 ? d * .7 : -10 * Math.tanh(-d / 30); kick(); });
+    const rel = () => { if (!st) return; st = null; el.classList.remove('drag'); const now = performance.now() / 1000;
+      // jalada hacia abajo: la isla se vuelve vidrio y la barra la atrae hasta que vuelve a ser gota
+      if (dY > 24) { const r = el.getBoundingClientRect(); S.isleOff = true; saveS(); hideNow(); dY = 0; back = null; GDROP.closeFrom(r); placeTab(); return; }
+      back = { from: dY, t0: now }; kick(); placeTab(); };
+    el.addEventListener('pointerup', rel); el.addEventListener('pointercancel', rel); el.addEventListener('lostpointercapture', rel);
+    // la pestaña: la isla doblada, medio metida bajo el borde de la barra, junto al título
     if (window.ResizeObserver) new ResizeObserver(() => kick()).observe(document.querySelector('.player'));
   }
   const widthOf = s => { const cs = getComputedStyle(el); mctx.font = `${cs.fontWeight || 600} 15px ${cs.fontFamily}`; return s ? Math.min(Math.max(150, Math.round(mctx.measureText(s).width + 56)), Math.max(160, (document.querySelector('.player') || el).getBoundingClientRect().width - 120)) : 76; };
-  const want = () => S.isle !== false && rows && rows.length && !(typeof NOW === 'object' && NOW.open) && !document.documentElement.classList.contains('mini-only');
+  const can = () => S.isle !== false && rows && rows.length && !(typeof NOW === 'object' && NOW.open) && !document.documentElement.classList.contains('mini-only');
+  const want = () => can() && !S.isleOff;
+  function placeTab() { GDROP.show(!!(can() && S.isleOff && !shown)); }
+  function hideNow() { shown = false; up = { from: 0, to: 0, t0: 0 }; kick(); }
+  function showNow() { build(); if (!el) return; shown = true; up = { from: 1, to: 1, t0: 0 }; if (idx === -2) tick(); kick(); }
+  const isleBox = () => { const pl = document.querySelector('.player'); if (!pl) return null; const r = pl.getBoundingClientRect(); const w = Math.round(curW(performance.now() / 1000)); return { cx: r.left + r.width / 2, y: r.top - GAP - H / 2 + 1, w: Math.max(150, w), h: H }; };
   function go(on) { if (on === shown) return; shown = on; const now = performance.now() / 1000; const at = cur01(now); up = { from: at, to: on ? 1 : 0, t0: now }; kick(); }
   function cur01(now) { const t = now - up.t0; if (up.to >= up.from) return up.from + (up.to - up.from) * (quiet() ? 1 : spring(t, 11, .58)); return up.from + (up.to - up.from) * (quiet() ? 1 : ease(t / .75)); }
   function load(t) { build(); if (!el) return; cur = t; rows = null; idx = -2; go(false);
@@ -1610,27 +1654,138 @@ const ISLE = (() => {
   }
   const curW = now => wid.from + (wid.to - wid.from) * (quiet() ? 1 : spring(now - wid.t0, 12, .7));
   function tick() { if (!el || !rows) return; const c = (deck && deck.currentTime) || 0; let i = -1; for (let k = 0; k < rows.length; k++) { if (rows[k].t <= c + .15) i = k; else break; } if (i !== idx) { idx = i; line(i); } }
-  function sync() { build(); if (!el) return; go(!!want()); if (want() && idx === -2) tick(); }
+  function sync() { build(); if (!el) return; go(!!want()); if (want() && idx === -2) tick(); placeTab(); }
   function frame() {
     raf = 0; if (!el) return; const pl = document.querySelector('.player'), main = el.parentElement; if (!pl || !main) return;
     const now = performance.now() / 1000, u = Math.max(0, cur01(now)), mr = main.getBoundingClientRect(), r = pl.getBoundingClientRect();
     const cx = r.left - mr.left + r.width / 2, top = r.top - mr.top + 1, g = Math.min(1, u);
     const W = 22 + (curW(now) - 22) * g, Hh = Math.max(14, H * Math.min(1, .32 + .68 * g));
-    const bottom = top - GAP * u + (1 - g) * Hh * .6, y = bottom - Hh;
+    let dd = dY; if (back) { const k = Math.min(1, (now - back.t0) / .32); dd = back.from * (1 - (1 - Math.pow(1 - k, 3))); dY = dd; if (k >= 1) { back = null; dY = 0; } }
+    const bottom = top - GAP * u + (1 - g) * Hh * .6 + dd, y = bottom - Hh;
     el.style.width = W + 'px'; el.style.height = Hh + 'px'; el.style.borderRadius = Hh / 2 + 'px';
     el.style.transform = `translate(${(cx - W / 2).toFixed(1)}px, ${y.toFixed(1)}px)`; el.style.opacity = u <= .002 ? 0 : Math.min(1, u * 3);
     el.style.setProperty('--ih', Hh + 'px'); el.classList.toggle('on', u > .3);
     const sep = top - bottom, nw = sep < GAP * .82 ? Math.max(0, 1 - sep / (GAP * .82)) * Math.min(W * .5, 70) : 0;
     if (nw > 1 && u > 0) { const hw = nw / 2, base = hw * 1.9, y0 = bottom - 2, y1 = top + 1; neckP.setAttribute('d', `M${cx - base} ${y1} C${cx - hw} ${y1} ${cx - hw * .55} ${(y0 + y1) / 2} ${cx - hw} ${y0} L${cx + hw} ${y0} C${cx + hw * .55} ${(y0 + y1) / 2} ${cx + hw} ${y1} ${cx + base} ${y1} Z`); }
     else neckP.setAttribute('d', '');
-    const moving = (now - up.t0) < 1.6 || (now - wid.t0) < 1.4;
+    const moving = (now - up.t0) < 1.6 || (now - wid.t0) < 1.4 || !!back || el.classList.contains('drag');
+    if (!moving) placeTab();
     if (moving) raf = requestAnimationFrame(frame);
   }
   function kick() { if (!raf) raf = requestAnimationFrame(frame); }
-  addEventListener('resize', kick);
+  addEventListener('resize', () => { kick(); placeTab(); });
   // Sonando se puede cerrar de varias formas (Esc, jalar, tocar el artista): cada medio segundo la isla revisa si le toca volver
-  setInterval(() => { if (el && !!want() !== shown) sync(); }, 500);
-  return { load, tick, sync, kick };
+  setInterval(() => { if (el && !!want() !== shown) sync(); else placeTab(); }, 500);
+  return { load, tick, sync, kick, showNow, isleBox, open: () => { S.isleOff = false; saveS(); showNow(); placeTab(); } };
+})();
+
+/* ---------- la gota de cristal: cuando la letra está guardada, asoma del centro de la barra ----------
+   Barra y gota son una sola forma (unión suave de campos de distancia). Al jalarla hacia arriba se estira con su cuello,
+   se resiste como un imán y, al pasar el punto, se suelta de golpe y se vuelve la isla de letra. Al guardar la isla,
+   la barra la atrae de vuelta. El vidrio dobla lo que tiene detrás y el borde brilla donde le da la luz. */
+const GDROP = (() => {
+  const NS = 'http://www.w3.org/2000/svg', S2 = 2, EXTRA = 136;
+  let box = null, hit = null, cv = null, gs = null, si = null, mp = null, gm = null, mi = null, fimg = null, dm = [], filt = null, raf = 0, visible = false, onDone = null, drag = null, mode = 'rest';
+  let BW = 0, BH = 0, MW = 0, MH = 0; const G = { cx: 0, y0: 0, bw: 0, bh: 0, br: 0, by: 0, ox: 0, oy: 0 };
+  const P = ['p', 'cy', 'r', 'k', 'py', 'pw'], st = { p: 0, cy: 0, r: 14, k: 22, py: 0, pw: 75 }, vel = { p: 0, cy: 0, r: 0, k: 0, py: 0, pw: 0 }; let goal = { ...st };
+  const SPR = { rest: [300, 30], out: [540, 22], in: [720, 30], drag: [1400, 75] };
+  const sdRR = (px, py, cx, cy, hx, hy, r) => { const qx = Math.abs(px - cx) - hx + r, qy = Math.abs(py - cy) - hy + r; return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r; };
+  const smin = (a, b, k) => { if (k <= 0) return Math.min(a, b); const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const ok = () => document.documentElement.classList.contains('lens-ok');
+  const rest = () => ({ p: 0, cy: G.y0 + 5, r: 14, k: 22, py: G.y0 - 32, pw: 75 });
+  function build() {
+    if (box) return; const main = document.querySelector('.main'); if (!main) return;
+    const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', 0); svg.setAttribute('height', 0); svg.style.position = 'absolute'; svg.setAttribute('aria-hidden', 'true');
+    filt = document.createElementNS(NS, 'filter'); filt.setAttribute('id', 'gdropF'); [['filterUnits', 'userSpaceOnUse'], ['primitiveUnits', 'userSpaceOnUse'], ['color-interpolation-filters', 'sRGB'], ['x', 0], ['y', 0]].forEach(([k, v]) => filt.setAttribute(k, v));
+    filt.innerHTML = `<feImage x="0" y="0" preserveAspectRatio="none" result="m"/><feGaussianBlur in="SourceGraphic" stdDeviation="1.1" result="src"/>
+      <feDisplacementMap in="src" in2="m" scale="46" xChannelSelector="R" yChannelSelector="G" result="dr"/><feDisplacementMap in="src" in2="m" scale="56" xChannelSelector="R" yChannelSelector="G" result="dg"/><feDisplacementMap in="src" in2="m" scale="68" xChannelSelector="R" yChannelSelector="G" result="db"/>
+      <feColorMatrix in="dr" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="r"/><feColorMatrix in="dg" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="g"/><feColorMatrix in="db" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="b"/>
+      <feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen" result="rgb"/><feComposite in="rgb" in2="m" operator="in"/>`;
+    svg.append(filt); document.body.append(svg); fimg = filt.querySelector('feImage'); dm = [...filt.querySelectorAll('feDisplacementMap')];
+    box = h('div', { class: 'gdrop', 'aria-hidden': 'true' });
+    cv = document.createElement('canvas'); cv.className = 'gdrop-shine'; cv.setAttribute('aria-hidden', 'true');
+    hit = h('button', { class: 'gdrop-hit', 'aria-label': 'Mostrar la letra', title: 'Jala hacia arriba o toca para ver la letra' });
+    main.append(box, cv, hit); mp = document.createElement('canvas'); gm = mp.getContext('2d'); gs = cv.getContext('2d');
+    hit.addEventListener('pointerenter', () => hover(true)); hit.addEventListener('pointerleave', () => hover(false));
+    hit.addEventListener('pointerdown', down); hit.addEventListener('pointerup', up); hit.addEventListener('pointercancel', up);
+    hit.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openIsle(); } });
+    addEventListener('resize', () => { if (visible) { fit(); paint(); } });
+    if (window.ResizeObserver) new ResizeObserver(() => { if (visible) { fit(); paint(); } }).observe(document.querySelector('.player'));
+  }
+  function fit() {
+    const pl = document.querySelector('.player'), main = box.parentElement; if (!pl) return; const r = pl.getBoundingClientRect(), mr = main.getBoundingClientRect();
+    BW = Math.round(Math.min(r.width + 40, 1400)); BH = Math.round(r.height + EXTRA); MW = Math.ceil(BW / S2); MH = Math.ceil(BH / S2);
+    G.ox = r.left - mr.left + r.width / 2 - BW / 2; G.oy = r.top - mr.top - EXTRA;
+    G.cx = BW / 2; G.y0 = EXTRA; G.bw = r.width; G.bh = r.height; G.br = parseFloat(getComputedStyle(pl).borderTopLeftRadius) || r.height / 2; G.by = EXTRA + r.height / 2;
+    hit.style.left = (G.ox + G.cx - 26) + 'px'; hit.style.top = (G.oy + G.y0 - 30) + 'px';
+    [box, cv].forEach(e => { e.style.left = G.ox + 'px'; e.style.top = G.oy + 'px'; e.style.width = BW + 'px'; e.style.height = BH + 'px'; });
+    cv.width = MW; cv.height = MH; mp.width = MW; mp.height = MH; si = gs.createImageData(MW, MH); mi = gm.createImageData(MW, MH);
+    filt.setAttribute('width', BW); filt.setAttribute('height', BH); fimg.setAttribute('width', BW); fimg.setAttribute('height', BH);
+    box.style.backdropFilter = box.style.webkitBackdropFilter = ok() ? 'url(#gdropF)' : 'blur(10px)';
+  }
+  const sd = (x, y) => {
+    const bar = sdRR(x, y, G.cx, G.by, G.bw / 2, G.bh / 2, G.br), q = Math.min(1, st.p * 1.4);
+    const circ = Math.hypot(x - G.cx, y - st.cy) - st.r;
+    const pw = st.r + (st.pw - st.r) * st.p, ph = st.r + (22 - st.r) * st.p, py = st.cy + (st.py - st.cy) * st.p;
+    const blob = q <= 0 ? circ : circ + (sdRR(x, y, G.cx, py, pw, ph, ph) - circ) * q;
+    return { d: smin(bar, blob, st.k), bar, blob };
+  };
+  function paint() {
+    if (!si) return; const md = mi.data, sd4 = si.data, tintB = .16 + .64 * Math.min(1, st.p);
+    // solo hace falta calcular la franja de arriba de la barra: abajo nunca hay gota
+    const yMax = Math.min(MH, Math.ceil((G.y0 + 26) / S2)); md.fill(0); sd4.fill(0);
+    for (let j = 0; j < yMax; j++) for (let i = 0; i < MW; i++) {
+      const x = i * S2 + 1, y = j * S2 + 1, k = (j * MW + i) * 4, o = sd(x, y), d = o.d;
+      if (d > 1.5 || o.bar < -1) continue;
+      const e = 1.5, nx = sd(x + e, y).d - sd(x - e, y).d, ny = sd(x, y + e).d - sd(x, y - e).d, nl = Math.hypot(nx, ny) || 1, ux = nx / nl, uy = ny / nl;
+      const depth = Math.max(0, -d), edge = 1 - sm(0, 16, depth), bend = edge * edge, cyB = st.cy + (st.py - st.cy) * st.p, mag = .07 * sm(0, 12, depth);
+      const dx = ux * bend + mag * (x - G.cx) / 60, dy = uy * bend + mag * (y - cyB) / 30, a = sm(1.5, -1, d) * sm(-1, 1.5, o.bar);
+      md[k] = 128 + Math.max(-1, Math.min(1, dx)) * 127; md[k + 1] = 128 + Math.max(-1, Math.min(1, dy)) * 127; md[k + 2] = 128; md[k + 3] = 255 * a;
+      const light = Math.max(0, -ux * .45 - uy * .9), rim = 1 - sm(0, 3, depth), spec = Math.max(0, -uy) * sm(2, 5, depth) * (1 - sm(5, 11, depth));
+      const wv = Math.min(1, rim * (.26 + .6 * light) + spec * .2); let al = tintB + (1 - tintB) * wv; al *= a;
+      const c = 20 * (1 - wv) + 255 * wv; sd4[k] = c; sd4[k + 1] = c; sd4[k + 2] = c + 4 * (1 - wv); sd4[k + 3] = al * 255;
+    }
+    gs.putImageData(si, 0, 0);
+    if (ok()) { gm.putImageData(mi, 0, 0); fimg.setAttribute('href', mp.toDataURL()); }
+  }
+  function to(g, m) { goal = { ...goal, ...g }; mode = m; if (!raf) raf = requestAnimationFrame(step); }
+  let last = 0;
+  function step(now) {
+    raf = 0; const dt = Math.min(1 / 30, (now - (last || now)) / 1000) || 1 / 60; last = now; const [K, C] = SPR[mode] || SPR.rest; let moving = false;
+    // resorte en pasos cortos: con resortes duros un paso largo se descontrola
+    const n8 = Math.max(1, Math.ceil(dt * 480)), h = dt / n8;
+    for (const n of P) { for (let s = 0; s < n8; s++) { const a = K * (goal[n] - st[n]) - C * vel[n]; vel[n] += a * h; st[n] += vel[n] * h; }
+      if (Math.abs(goal[n] - st[n]) > .03 || Math.abs(vel[n]) > .6) moving = true; else { st[n] = goal[n]; vel[n] = 0; } }
+    paint();
+    if (moving) raf = requestAnimationFrame(step); else { last = 0; const f = onDone; onDone = null; if (f) f(); }
+  }
+  function hover(on) { if (drag || mode !== 'rest' || !visible) return; to({ ...rest(), cy: on ? G.y0 - 1 : G.y0 + 5, r: on ? 15 : 14 }, 'rest'); }
+  function down(e) { if (e.button !== 0 || !visible) return; drag = { y: e.clientY, moved: false }; hit.setPointerCapture(e.pointerId); hit.classList.add('drag'); }
+  document.addEventListener('pointermove', e => { if (!drag) return; const d = e.clientY - drag.y; if (Math.abs(d) > 3) drag.moved = true;
+    // se resiste como un imán: cuanto más la jalas, más cuesta, y el cuello aguanta hasta soltarse
+    const upv = Math.max(0, -d), eff = 46 * Math.tanh(upv / 46);
+    to({ ...rest(), cy: G.y0 + 5 - eff, r: 14 + eff * .09, k: 22 + eff * .95 }, 'drag'); });
+  function up(e) { if (!drag) return; const d = e.clientY - drag.y, moved = drag.moved; drag = null; hit.classList.remove('drag');
+    if (d < -34 || !moved) openIsle(); else to(rest(), 'rest'); }
+  function openIsle() {
+    const ib = ISLE.isleBox(), mr = box.getBoundingClientRect(); if (!ib) return;
+    const py = ib.y - mr.top; mode = 'out';
+    // se suelta de golpe: la gota sube con impulso, se abre en píldora y se separa de la barra
+    vel.cy -= 260; vel.r += 30;
+    to({ p: 1, cy: py, py, r: 16, pw: ib.w / 2, k: 1.5 }, 'out');
+    onDone = () => { ISLE.open(); visibleSet(false); st.p = 0; Object.assign(st, rest()); goal = { ...st }; paint(); };
+  }
+  function closeFrom(r) {
+    build(); if (!box) return; visibleSet(true); fit(); const mr = box.getBoundingClientRect(), cy = r.top + r.height / 2 - mr.top;
+    Object.assign(st, { p: 1, cy, py: cy, r: 16, pw: r.width / 2, k: 1.5 }); P.forEach(n => vel[n] = 0); goal = { ...st }; paint();
+    // la barra la atrae: primero cae acelerando y al tocar se aplasta un poco antes de quedar como gota
+    vel.py += 120; vel.cy += 120;
+    to(rest(), 'in');
+  }
+  function visibleSet(on) { visible = on; box.classList.toggle('show', on); cv.classList.toggle('show', on); hit.classList.toggle('show', on && mode !== 'out'); }
+  function show(on) { build(); if (!box) return; if (on === visible) return; if (on) { fit(); Object.assign(st, rest()); P.forEach(n => vel[n] = 0); st.cy = G.y0 + 16; goal = { ...st }; visibleSet(true); to(rest(), 'out'); } else if (mode !== 'out' && mode !== 'in') visibleSet(false); }
+  return { show, closeFrom };
 })();
 
 /* ---------- sonido: mono, balance, igualar volumen y ecualizador ----------
@@ -3098,7 +3253,7 @@ window.addEventListener('mousedown', e => { if (e.button === 3 || e.button === 4
 })();
 
 /* ---------- Ajustes: una ventana aparte con sus secciones; todo se guarda al momento ---------- */
-const VERSION = { v: '0.3.41' };
+const VERSION = { v: '0.3.50' };
 if (HAS && TAURI.app && TAURI.app.getVersion) TAURI.app.getVersion().then(v => VERSION.v = v).catch(() => {});
 Object.entries({ turntable: true, autoUpdate: true, isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
 function applyLook() {
@@ -4089,6 +4244,15 @@ const DUPES = (() => {
 
   /* ---------- Novedades: la primera vez que abres una versión nueva ---------- */
   const NOTES = {
+    '0.3.50': {
+      title: 'La letra se guarda en una gota de cristal',
+      items: [
+        ['list', 'Guardar la letra', 'Jala la isla de letra hacia abajo: la barra la atrae y se queda como una gota de cristal en su centro.'],
+        ['list', 'Sacarla otra vez', 'Jala la gota hacia arriba, o tócala: se estira, se suelta y vuelve a ser la isla.'],
+        ['list', 'Mini con tres modos', 'Mantén presionado el mini: normal, compacto con volumen y letra, o solo el vinilo abajo a la izquierda.'],
+        ['list', 'Más gravedad', 'Lo que pasa cerca de la barra y de los botones de arriba se jala más fuerte hacia ellos, con el color abierto en el borde.']
+      ]
+    },
     '0.3.41': {
       title: 'El disco frena y arranca',
       items: [
@@ -4600,6 +4764,8 @@ document.addEventListener('contextmenu', e => { const b = e.target.closest && e.
 
 // la cápsula con el Pocket Glass de tu concepto: fija abajo, cede un poco cuando la jalas y vuelve sola
 POCKET.attach($('player'));
+// los botones redondos de arriba también jalan lo que tienen cerca, con el mismo color en el borde
+['sbtn', 'navBack', 'navFwd', 'wMin', 'wMax', 'wClose'].forEach(id => { const e = $(id); if (e) POCKET.halo(e); });
 
 $('miniBtn').addEventListener('click', toggleMini); if (!HAS) $('miniBtn').classList.add('hide');
 // el grano fino de la mica de la barra lateral

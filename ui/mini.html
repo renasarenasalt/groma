@@ -4,18 +4,27 @@
   <div class="mini" id="mini">
     <div class="behind" id="behind" aria-hidden="true"></div>
     <div class="art" id="art"></div>
-    <div class="meta"><b id="t">Nada sonando</b><span id="a"></span></div>
+    <div class="meta" id="meta"><b id="t">Nada sonando</b><span id="a"></span></div>
+    <div class="vol" id="vol" role="slider" aria-label="Volumen" aria-valuemin="0" aria-valuemax="100" tabindex="0"><i id="volFill"></i></div>
     <div class="ctl">
       <button id="prev" aria-label="Anterior"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zm3.5 7L19 5v14z"/></svg></button>
       <button id="pp" class="pp" aria-label="Reproducir"><svg viewBox="0 0 24 24" fill="currentColor"><path id="ppi" d="M8 5v14l11-7z"/></svg></button>
       <button id="next" aria-label="Siguiente"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5l9.5 7L5 19z"/></svg></button>
     </div>
+    <div class="cbtn">
+      <button id="volBtn" aria-label="Volumen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+      <button id="lyrBtn" aria-label="Letra" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 8h14M5 12h10M5 16h7"/></svg></button>
+    </div>
     <div class="prog"><i id="bar"></i></div>
     <i class="line" id="line" aria-hidden="true"></i>
     <div class="lyr" id="lyr" aria-live="off"></div>
+    <button class="grip" id="grip" aria-label="Abrir o cerrar la letra"></button>
     <div class="menu" id="menu" role="menu" aria-hidden="true">
-      <button role="menuitem" id="mOpen">Abrir Groma</button>
-      <button role="menuitem" id="mClose" class="danger">Cerrar el mini</button>
+      <button role="menuitem" data-mode="normal" aria-label="Modo normal" title="Normal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="8" rx="4"/><circle cx="7.5" cy="12" r="1.6" fill="currentColor"/></svg></button>
+      <button role="menuitem" data-mode="compacto" aria-label="Modo compacto" title="Compacto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="9" width="18" height="6" rx="3"/><path d="M7 12h6"/></svg></button>
+      <button role="menuitem" data-mode="vinilo" aria-label="Modo vinilo" title="Vinilo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></button>
+      <button role="menuitem" id="mOpen" aria-label="Abrir Groma" title="Abrir Groma"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-7 7M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg></button>
+      <button role="menuitem" id="mClose" class="danger" aria-label="Cerrar el mini" title="Cerrar el mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
   </div>
   <script src="mini.js"></script>
