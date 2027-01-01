@@ -4,7 +4,23 @@ Groma es una app de música para la música que ya tienes: lee tus carpetas, rec
 
 Esta es una versión de prueba.
 
-## Lo nuevo en esta versión
+## Lo nuevo en la 0.4
+
+- **El cajón de discos:** Álbumes abre como un cajón. Los discos van de lomo, uno sobre otro, con artista, álbum y año; el lomo toma el color del borde de la portada, o usa el lomo real del disco cuando MusicBrainz lo tiene. Se recorre arrastrando con el mouse (con inercia), con la rueda o con las flechas.
+- **El disco sale un poco:** el que eliges se asoma del cajón, inclinado hacia ti, y se abre al lado con la portada, sus datos y las canciones en Lado A y Lado B (lado a lado si hay espacio). En una ventana angosta se abre ahí mismo, entre los lomos, con su propia barra para las canciones.
+- **Cambiar de vista se anima:** Cuadrícula, Lista y Cajón pasan de una a otra moviendo cada disco a su nuevo lugar. Cajón es la vista de inicio; las otras dos siguen ahí.
+- **Lado A y Lado B en la página del álbum:** las canciones se reparten en caras de duración parecida (C y D si es doble), con números romanos. La funda va inclinada en 3D y los títulos largos se achican para caber.
+- **Discos de varios CD juntos:** carpetas "Disc 1", "CD 2" y parecidas se juntan en un solo álbum con el nombre de la carpeta.
+- **Burbujas de metal en Inicio:** burbujas de cromo o de musgo flotan despacio en Inicio. Se cambian o se quitan en Ajustes, Apariencia, Fondo de Inicio. La luz de color de la portada queda solo en Álbumes.
+- **Lo que sigue:** muestra tu cola real, también la de los mixes de Groma, y debajo "Después, parecidas" para cuando se acabe. En Sonando no repite el álbum, que ya está en Caras.
+- **Guardar etiquetas más rápido:** se guardan varias a la vez, con barra de avance, "Seleccionar todas", "Marcar el álbum" y "Probar con 1". Funciona con archivos del NAS cuyos nombres terminan en punto o espacio, y quita de la lista los que ya no están.
+- **Copias repetidas sin borrar:** las copias que eliges van a la Papelera. Si la carpeta no tiene Papelera, como un NAS, se mueven a "Groma - copias apartadas" en el mismo disco, que se abre al terminar para que decidas tú. "Devolver apartadas", en Ajustes, las regresa a su lugar. Hay selección por artista, marcar todas y Shift para elegir varias.
+- **Menús de Groma:** todos los menús desplegables usan el estilo de Groma y se quedan dentro de su ventana.
+- **Sonando en ventana angosta:** el tocadiscos arriba y Caras, Letra y Lo que sigue abajo, en una columna. Lo que abres a la derecha se recuerda cada vez que entras.
+- **Sala y vinilo:** elegir Club, Teatro o Arena enciende Sala, y cada una suena más distinta. El tipo de vinilo que eliges se aplica aunque el álbum no tenga edición encontrada.
+- **Arreglos:** las canciones vuelven a salir del agujero negro con animación en la página de Groma (ya no depende del ajuste de animaciones de Windows); la cápsula distorsiona menos lejos y no estira el texto de arriba; la bio de Wikipedia sale solo en el idioma de la app; listas que indican que hay más hacia abajo.
+
+## Lo que trajo la 0.3.52
 
 - **Sonando es un tocadiscos:** el tocadiscos Groma, hecho desde el modelo 3D, con el vinilo del álbum que suena girando en el plato. El piloto toca y pausa. Los selectores 33 y 45 cambian la velocidad, y 45 otra vez pone 78. El brazo sube, viaja y baja la aguja al empezar, avanza con la canción, vuelve a su apoyo al terminar, y se puede arrastrar para ir a otra parte de la canción.
 - **La portada encima con un clic:** toca la miniatura junto al título y la portada queda al frente con el tocadiscos oscurecido detrás. Otro clic la guarda.
@@ -81,7 +97,7 @@ Esta es una versión de prueba.
 
 **Ordenar sin romper nada**
 - **Playlists:** trae playlists de Deezer o de archivos CSV, solo con las canciones que tienes, y exporta las tuyas en CSV y M3U8.
-- **Copias repetidas:** te muestra cuál suena mejor y manda las otras a la papelera de Windows solo si tú lo eliges.
+- **Copias repetidas:** te muestra cuál suena mejor y aparta las otras (Papelera o una carpeta aparte) solo si tú lo eliges. Nunca las borra.
 - **Guardar etiquetas y portada:** solo cuando confirmas cada cambio, con respaldo para deshacerlo. Groma nunca renombra ni mueve tus archivos.
 
 **Glass Pocket**
@@ -108,6 +124,6 @@ Esta es una versión de prueba.
 
 ## Lo que viene
 
-- Navidrome y OpenSubsonic como fuente de música.
 - Discord con lo que escuchas.
-- El modo claro y la versión de Android.
+- Probar Navidrome con más servidores.
+- La versión de Android.

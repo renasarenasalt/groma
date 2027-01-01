@@ -3844,7 +3844,7 @@ new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nod
 document.querySelectorAll('select').forEach(gsel);
 
 /* ---------- Ajustes: una ventana aparte con sus secciones; todo se guarda al momento ---------- */
-const VERSION = { v: '0.3.52' };
+const VERSION = { v: '0.4.0' };
 if (HAS && TAURI.app && TAURI.app.getVersion) TAURI.app.getVersion().then(v => VERSION.v = v).catch(() => {});
 Object.entries({ theme: 'Oscuro', lang: 'Español', turntable: true, autoUpdate: true, isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
 function applyLook() {
@@ -4906,7 +4906,8 @@ const CRATE = (() => {
     const tl = al.t.length > 36 ? ' xl' : al.t.length > 20 ? ' l' : '';
     // las canciones, en números romanos como en la página del álbum; tocar una la pone a sonar
     // las canciones en sus caras, como en la página del álbum: con espacio van lado a lado (Lado A | Lado B)
-    const row = (i, k) => { const t = LIB.tracks[i]; return h('li', { onclick: () => playList(al.tracks, k) }, h('span', { class: 'n' }, roman(t.n || k + 1)), h('span', { class: 'st' }, t.t), h('span', { class: 'sd' }, fmt(t.d))); };
+    const nums = al.tracks.map(i => LIB.tracks[i].n || 0), rep = nums.some(n => !n) || new Set(nums).size < nums.length; // números repetidos o faltantes: se numera por posición
+    const row = (i, k) => { const t = LIB.tracks[i]; return h('li', { onclick: () => playList(al.tracks, k) }, h('span', { class: 'n' }, roman(rep ? k + 1 : t.n)), h('span', { class: 'st' }, t.t), h('span', { class: 'sd' }, fmt(t.d))); };
     const faces = [];
     if (al.tracks.length >= 4) { const by = new Map(); al.tracks.forEach((i, k) => { const d = al.discs > 1 ? LIB.tracks[i].dn : 1; if (!by.has(d)) by.set(d, []); by.get(d).push(k); });
       by.forEach(ks => { if (ks.length < 2) { faces.push(ks); return; } const tot = ks.reduce((s2, k) => s2 + (LIB.tracks[al.tracks[k]].d || 0), 0); let acc = 0, cut = 1, best = Infinity; for (let j = 1; j < ks.length; j++) { acc += LIB.tracks[al.tracks[ks[j - 1]]].d || 0; const df = Math.abs(tot - 2 * acc); if (df < best) { best = df; cut = j; } } faces.push(ks.slice(0, cut), ks.slice(cut)); }); }
@@ -5283,6 +5284,17 @@ const METAL = (() => {
 
   /* ---------- Novedades: la primera vez que abres una versión nueva ---------- */
   const NOTES = {
+    '0.4.0': {
+      title: 'Groma 0.4: el cajón de discos',
+      items: [
+        ['list', 'El cajón', 'Álbumes abre como un cajón de discos: lomos largos que recorres arrastrando o con la rueda. El que eliges sale un poco y se abre al lado con su Lado A y su Lado B.'],
+        ['list', 'Lado A y Lado B', 'La página del álbum reparte las canciones en caras, con la funda inclinada y títulos que caben.'],
+        ['list', 'Burbujas en Inicio', 'Burbujas de cromo o de musgo flotan en Inicio. Se cambian o se quitan en Ajustes, Apariencia.'],
+        ['list', 'Guardar más rápido', 'Las etiquetas se guardan varias a la vez, también en el NAS, con Seleccionar todas y Probar con 1.'],
+        ['list', 'Copias apartadas', 'Las copias repetidas van a la Papelera o, en el NAS, a una carpeta aparte que puedes devolver.'],
+        ['list', 'Lo que sigue', 'Muestra tu cola real y canciones parecidas para cuando se acabe.']
+      ]
+    },
     '0.3.52': {
       title: 'El tocadiscos Groma',
       items: [
