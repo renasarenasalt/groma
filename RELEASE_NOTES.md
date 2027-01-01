@@ -6,6 +6,9 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **Portadas visibles sin esperar al caché:** Groma muestra la miniatura en cuanto la procesa y la guarda en segundo plano para los próximos inicios.
+
+
 - **Miniaturas persistentes:** Groma conserva las portadas pequeñas en su caché local y las reutiliza al abrir. Si cambia una portada, vuelve a generar su miniatura.
 - **Abrir en carpeta:** el menú contextual abre directamente la carpeta que contiene la canción.
 

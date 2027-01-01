@@ -1149,7 +1149,7 @@ async function cachedCover(p, size) {
   }
   const thumbnail = await fetchCover(p).then(b => shrink(b, size));
   if (thumbnail && HAS) {
-    try { const bytes = Array.from(new Uint8Array(await thumbnail.arrayBuffer())); await invoke('write_cover_thumbnail', { path: p, size, bytes }); } catch (e) {}
+    thumbnail.arrayBuffer().then(buffer => invoke('write_cover_thumbnail', { path: p, size, bytes: Array.from(new Uint8Array(buffer)) })).catch(() => {});
   }
   return thumbnail;
 }
