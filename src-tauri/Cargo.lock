@@ -1338,7 +1338,7 @@ dependencies = [
 
 [[package]]
 name = "groma"
-version = "0.3.48"
+version = "0.3.49"
 dependencies = [
  "base64 0.22.1",
  "keyring",

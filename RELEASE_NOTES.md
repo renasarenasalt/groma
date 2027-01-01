@@ -6,6 +6,10 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **Play más rápido:** Groma prepara la canción al pasar el cursor y empieza a reproducir antes de repintar la lista. Se conserva el arranque gradual del tocadiscos.
+- **Scroll más suave:** la rueda avanza con una desaceleración ligera en el contenido principal.
+
+
 - **Miniaturas persistentes corregidas:** Groma convierte correctamente los bytes recuperados del caché y muestra las portadas guardadas al volver a abrir.
 
 

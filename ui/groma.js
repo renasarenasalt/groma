@@ -1267,7 +1267,7 @@ function loadTrack(play) {
   if (fading && fading.from === deck) { deck = o; if (o.dataset.src !== t.url) { o.src = t.url; o.dataset.src = t.url; } o.currentTime = 0; }
   else {
     if (fading) { fading.from.pause(); fading.from.volume = vol(); fading = null; }
-    if (o.dataset.src === t.url && o.readyState >= 2) { deck.pause(); deck = o; deck.currentTime = 0; }
+    if (o.dataset.src === t.url && o.readyState >= 1) { deck.pause(); deck = o; deck.currentTime = 0; }
     else if (deck.dataset.src !== t.url) { deck.src = t.url; deck.dataset.src = t.url; }
     else deck.currentTime = 0;
     deck.volume = vol();
@@ -1285,6 +1285,14 @@ function preload() {
   const i = peekNext(), t = LIB.tracks[i]; if (!t) return;
   const o = other(); if (fading && fading.from === o) return;
   if (o.dataset.src !== t.url) { o.src = t.url; o.dataset.src = t.url; o.load(); }
+}
+// Prepara la canción bajo el cursor en el reproductor libre para que play no empiece a leerla desde cero.
+function warmTrack(i) {
+  const t = LIB.tracks[i], o = other(); if (!t || fading) return;
+  const next = LIB.tracks[peekNext()];
+  if (next && o.dataset.src === next.url && next.url !== t.url) return;
+  if (o.dataset.src === t.url && o.readyState >= 2) return;
+  o.pause(); o.src = t.url; o.dataset.src = t.url; o.preload = 'auto'; o.load();
 }
 function maybeFade() {
   if (!S.xfade || fading || !P.playing || !deck.duration || !(S.fade > 0) || P.repeat === 'one') return;
@@ -1713,6 +1721,25 @@ const here = () => NAV.stack[NAV.i];
 
 let lists = [];  // listas virtuales en la página, para pintarlas al desplazar
 scroller.addEventListener('scroll', () => lists.forEach(l => l.paint()), { passive: true });
+// Suaviza los pasos de la rueda; el panel lateral, los rieles y el gesto fino del trackpad siguen nativos.
+let wheelGoal = 0, wheelRaf = 0, wheelLast = 0;
+scroller.addEventListener('wheel', e => {
+  if (S.reduce || e.ctrlKey || e.shiftKey) return;
+  if (e.target.closest && e.target.closest('.pls, .rq, .lyr, .dlg .db, .now .nlyr')) return;
+  if (e.deltaMode === 0 && Math.abs(e.deltaY) < 45) return;
+  e.preventDefault();
+  const step = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * scroller.clientHeight : e.deltaY;
+  wheelGoal = clamp((wheelRaf ? wheelGoal : scroller.scrollTop) + step, 0, scroller.scrollHeight - scroller.clientHeight);
+  if (wheelRaf) return;
+  wheelLast = performance.now();
+  const glide = now => {
+    const gap = wheelGoal - scroller.scrollTop, blend = 1 - Math.exp(-Math.max(1, now - wheelLast) / 72); wheelLast = now;
+    scroller.scrollTop += gap * blend;
+    if (Math.abs(gap) < .8) { scroller.scrollTop = wheelGoal; wheelRaf = 0; return; }
+    wheelRaf = requestAnimationFrame(glide);
+  };
+  wheelRaf = requestAnimationFrame(glide);
+}, { passive: false });
 page.addEventListener('animationend', () => lists.forEach(l => l.paint(true)));
 window.addEventListener('resize', () => { lists.forEach(l => l.paint(true)); placeInd(); });
 
@@ -1814,6 +1841,7 @@ const vio = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecti
 function albumCard(al, round) {
   const c = h('div', { class: 'card vcard', tabindex: 0, draggable: 'true' });
   const cv = coverBox('cv', al.cover, al.t);
+  c.addEventListener('pointerenter', () => al.tracks.length && warmTrack(al.tracks[0]), { passive: true });
   cv.append(h('button', { class: 'play', 'aria-label': `Reproducir ${al.t}`, html: ICON.play, onclick: e => { e.stopPropagation(); playList(al.tracks); } }));
   // la funda y, saliendo a la derecha, el disco de la edición real (negro si no hay vinilo); el nombre va debajo, nada encima
   const disc = h('i', { class: 'cdisc', 'aria-hidden': 'true' }, h('span'));
@@ -1832,6 +1860,7 @@ function albumCard(al, round) {
 function artistCard(r) {
   const c = h('div', { class: 'card round', tabindex: 0, draggable: 'true' });
   const cv = coverBox('cv', r.cover, r.name);
+  c.addEventListener('pointerenter', () => { const tracks = artistTracks(r); if (tracks.length) warmTrack(tracks[0]); }, { passive: true });
   cv.append(h('button', { class: 'play', 'aria-label': `Reproducir ${r.name}`, html: ICON.play, onclick: e => { e.stopPropagation(); playList(artistTracks(r)); } }));
   c.append(cv, h('b', null, r.name), h('span', null, plural(r.albums.length, 'álbum', 'álbumes')));
   c.addEventListener('click', () => go({ v: 'artist', k: r.key }));
@@ -1914,15 +1943,17 @@ function songList(list, o = {}) {
     const r = h('div', { class: 'trow' + (playing ? ' cur' : '') + (SEL.has(i) ? ' sel' : ''), draggable: 'true' }, n, st, tt,
       h('span', { class: 'c ca lnk', onclick: e => { e.stopPropagation(); go({ v: 'album', k: al.key }); } }, al.t), h('span', { class: 'c cy' }, t.y || ''), h('span', { class: 'c' }, t.g), h('span', { class: 'd' }, fmt(t.d)),
       h('button', { class: 'mn', 'aria-label': 'Más opciones', html: ICON.more, onclick: e => { e.stopPropagation(); ctxSong(e, i, k, o); } }));
+    r.addEventListener('pointerenter', () => warmTrack(i), { passive: true });
+    r.addEventListener('focus', () => warmTrack(i));
     r.addEventListener('click', e => {
       if (e.ctrlKey || e.metaKey) { SEL.has(i) ? SEL.delete(i) : SEL.add(i); selAnchor = k; }
       else if (e.shiftKey && selAnchor >= 0) { SEL = new Set(list.slice(Math.min(selAnchor, k), Math.max(selAnchor, k) + 1)); }
       else { SEL = new Set([i]); selAnchor = k; }
-      L.paint(true);
       if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
         if (cur() !== LIB.tracks[i]) playList(list, k);
         else if (deck.paused || TT.mode === 'stop') ttPlay();
       }
+      L.paint(true);
     });
     GRAV.hold(r, e => { if (!SEL.has(i)) { SEL = new Set([i]); selAnchor = k; } ctxSong(e, i, k, o); L.paint(true); });
     dragSrc(r, () => (SEL.has(i) ? list.filter(x => SEL.has(x)) : [i]), t.t);
