@@ -6,6 +6,18 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **Modo claro:** en Ajustes, Apariencia, Tema. El mismo cristal y la misma gravedad con luz de día; el reproductor funciona como una lupa fuerte sobre lo que pasa detrás, con el color apenas abierto y solo por dentro. Sonando se queda oscuro, con los colores de la portada.
+- **Groma en inglés:** en Ajustes, Apariencia, Idioma. Cambia al instante, sin cortar la música, también en el mini reproductor. Tus canciones y sus nombres no cambian.
+- **Distorsión en tiempo real:** lo que pasa detrás de la cápsula se dobla mientras haces scroll, no solo cuando te detienes. El color del borde ahora es poco y solo por dentro de la cápsula.
+- **La gota de cristal, arreglada:** sale de la barra y se funde con ella sin corte, se ve nítida a la resolución de tu pantalla y se puede tocar o jalar en cualquier momento.
+- **Botones de arriba:** buscar, atrás, minimizar, maximizar y cerrar ya no muestran un anillo rojo, y el cristal tuerce lo de alrededor sin torcer el icono.
+- **Barra de play:** ya no se queda trabada si el arrastre se corta, salta aunque la canción no haya terminado de cargar y las flechas del teclado adelantan o regresan 5 segundos.
+- **Letras:** si internet falla mientras busca la letra, la vuelve a buscar la próxima vez que suene la canción.
+- **Menos "Artista desconocido":** reconoce etiquetas como "Unknown Artist" y, si falta el artista, usa el del álbum o el de las otras canciones de la carpeta.
+- **Sin parpadeo al cambiar de pantalla:** la página nueva entra sin un cuadro vacío y las portadas que ya cargaron salen al instante.
+
+## Lo que trajo la 0.3.50
+
 - **La letra se guarda en una gota de cristal:** jala la isla de letra hacia abajo y la barra la atrae; queda como una gota de vidrio en el centro de la barra. Jálala hacia arriba, o tócala, y se estira, se suelta y vuelve a ser la isla.
 - **Mini con tres modos:** mantén presionado el mini reproductor. Normal (con una viñeta para abrir, cerrar o agrandar la letra), compacto (nombre, avance, volumen y letra) o vinilo (solo el disco, abajo a la izquierda, con el avance en el anillo).
 - **Más gravedad:** lo que pasa cerca de la barra de abajo y de los botones redondos de arriba se jala más fuerte hacia ellos, con el color abierto en el borde.

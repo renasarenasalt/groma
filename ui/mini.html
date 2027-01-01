@@ -27,5 +27,7 @@
       <button role="menuitem" id="mClose" class="danger" aria-label="Cerrar el mini" title="Cerrar el mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
   </div>
+  <script src="i18n.js"></script>
+  <script>try { I18N.set(JSON.parse(localStorage.getItem("groma-app") || "{}").lang); addEventListener("storage", e => { if (e.key === "groma-app") try { I18N.set(JSON.parse(e.newValue || "{}").lang); } catch (x) {} }); } catch (e) {}</script>
   <script src="mini.js"></script>
 </body></html>

@@ -1,7 +1,7 @@
 {
   "name": "groma",
   "private": true,
-  "version": "0.3.50",
+  "version": "0.3.51",
   "description": "Groma: una app de música para tu biblioteca local, con el lenguaje visual de Gravity Pocket.",
   "scripts": {
     "tauri": "tauri",
