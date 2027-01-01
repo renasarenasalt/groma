@@ -1,6 +1,6 @@
 [package]
 name = "groma"
-version = "0.3.51"
+version = "0.3.52"
 description = "Groma: una app de música para tu biblioteca local"
 authors = ["Renas"]
 edition = "2021"
@@ -25,6 +25,7 @@ rayon = "1"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 keyring = { version = "3", features = ["windows-native"] }
 base64 = "0.22"
+md5 = "0.7"
 rusty-chromaprint = "0.3"
 trash = "5"
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "flac", "aac", "isomp4", "vorbis", "ogg", "wav", "pcm", "alac"] }

@@ -337,7 +337,7 @@ fn scan_blocking(app: &AppHandle, roots: Vec<String>) -> Result<Library, String>
     let mut found: Vec<(PathBuf, u64, u64)> = Vec::new();
     let mut seen = HashSet::new();
     for root in &roots {
-        for e in walkdir::WalkDir::new(root).follow_links(false).into_iter().filter_map(|e| e.ok()) {
+        for e in walkdir::WalkDir::new(root).follow_links(false).into_iter().filter_entry(|e| e.file_name() != APARTADAS).filter_map(|e| e.ok()) {
             let p = e.path();
             if e.file_type().is_file() && is_audio(p) {
                 let key = p.to_string_lossy().to_string();
@@ -554,6 +554,79 @@ fn reveal_in_folder(path: String) -> Result<(), String> {
     result.map(|_| ()).map_err(|e| e.to_string())
 }
 
+
+// ---------- Navidrome: tu servidor de música, solo para leer ----------
+// La dirección, el usuario y la contraseña se escriben solo en Groma y se guardan en el Administrador de credenciales.
+// La contraseña nunca sale en una dirección: cada consulta lleva un token (md5 de la contraseña y una sal) como pide Subsonic.
+// Solo se usan consultas que leen (ping, listas, álbumes, canciones, letras, portadas y la música para escucharla): nada que escriba en el servidor.
+#[derive(Serialize, Deserialize, Clone)]
+struct NdCfg { url: String, user: String, pass: String }
+fn nd_entry() -> Result<keyring::Entry, String> { keyring::Entry::new("Groma", "navidrome").map_err(|e| e.to_string()) }
+fn nd_cfg() -> Option<NdCfg> { nd_entry().ok()?.get_password().ok().and_then(|s| serde_json::from_str(&s).ok()) }
+fn nd_clean_url(u: &str) -> Result<String, String> {
+    let u = u.trim().trim_end_matches('/').to_string();
+    if !(u.starts_with("http://") || u.starts_with("https://")) { return Err("La dirección empieza con http:// o https://".into()); }
+    if u.contains(char::is_whitespace) || u.contains('?') || u.contains('#') || u.contains('@') { return Err("Esa dirección no es válida".into()); }
+    Ok(u)
+}
+fn nd_auth(c: &NdCfg) -> String {
+    let salt = format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(7) ^ 0x5a17_c0de);
+    let tok = format!("{:x}", md5::compute(format!("{}{}", c.pass, salt)));
+    let enc = |v: &str| v.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{:02X}", b) }).collect::<String>();
+    format!("u={}&t={}&s={}&v=1.16.1&c=Groma&f=json", enc(&c.user), tok, salt)
+}
+const ND_READ: &[&str] = &["ping", "getArtists", "getArtist", "getAlbumList2", "getAlbum", "getSong", "search3", "getLyricsBySongId", "getLyrics", "getMusicFolders", "getGenres"];
+fn nd_get(c: &NdCfg, endpoint: &str, params: &[(String, String)]) -> Result<String, String> {
+    if !ND_READ.contains(&endpoint) { return Err("consulta no permitida".into()); }
+    let enc = |v: &str| v.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{:02X}", b) }).collect::<String>();
+    let mut url = format!("{}/rest/{}.view?{}", c.url, endpoint, nd_auth(c));
+    for (k, v) in params { if !k.chars().all(|ch| ch.is_ascii_alphanumeric()) { return Err("parámetro no válido".into()); } url.push_str(&format!("&{}={}", k, enc(v))); }
+    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(30)).redirects(2).build();
+    let r = agent.get(&url).set("User-Agent", concat!("Groma/", env!("CARGO_PKG_VERSION"), " ( https://github.com/renasarenasalt/groma )")).call();
+    match r {
+        Ok(resp) => { let mut s = String::new(); use std::io::Read; resp.into_reader().take(64 * 1024 * 1024).read_to_string(&mut s).map_err(|e| e.to_string())?;
+            let ok = serde_json::from_str::<serde_json::Value>(&s).ok().and_then(|v| v.get("subsonic-response").and_then(|x| x.get("status")).and_then(|x| x.as_str()).map(|x| x == "ok")).unwrap_or(false);
+            if !ok { let msg = serde_json::from_str::<serde_json::Value>(&s).ok().and_then(|v| v["subsonic-response"]["error"]["message"].as_str().map(|m| m.to_string())).unwrap_or_else(|| "El servidor no respondió como Navidrome".into()); return Err(msg); }
+            Ok(s) }
+        Err(ureq::Error::Status(code, _)) => Err(format!("El servidor respondió {}", code)),
+        Err(e) => Err(format!("No pude llegar al servidor: {}", e.kind())),
+    }
+}
+#[tauri::command]
+async fn nd_connect(url: String, user: String, pass: String) -> Result<String, String> {
+    let c = NdCfg { url: nd_clean_url(&url)?, user: user.trim().to_string(), pass };
+    if c.user.is_empty() || c.pass.is_empty() { return Err("Faltan el usuario o la contraseña".into()); }
+    let c2 = c.clone();
+    tauri::async_runtime::spawn_blocking(move || nd_get(&c2, "ping", &[])).await.map_err(|e| e.to_string())??;
+    nd_entry()?.set_password(&serde_json::to_string(&c).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    Ok(c.url)
+}
+#[tauri::command]
+fn nd_status() -> Option<(String, String)> { nd_cfg().map(|c| (c.url, c.user)) }
+#[tauri::command]
+fn nd_forget() -> Result<(), String> { match nd_entry()?.delete_credential() { Ok(_) | Err(keyring::Error::NoEntry) => Ok(()), Err(e) => Err(e.to_string()) } }
+#[tauri::command]
+async fn nd_api(endpoint: String, params: Vec<(String, String)>) -> Result<String, String> {
+    let c = nd_cfg().ok_or("Navidrome no está conectado")?;
+    tauri::async_runtime::spawn_blocking(move || nd_get(&c, &endpoint, &params)).await.map_err(|e| e.to_string())?
+}
+// la dirección para escuchar una canción o ver su portada: lleva el token de esta sesión, nunca la contraseña
+#[tauri::command]
+fn nd_media(kind: String, id: String) -> Result<String, String> {
+    let c = nd_cfg().ok_or("Navidrome no está conectado")?;
+    if !id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_') { return Err("id no válido".into()); }
+    let ep = match kind.as_str() { "stream" => "stream", "cover" => "getCoverArt", _ => return Err("tipo no válido".into()) };
+    Ok(format!("{}/rest/{}.view?id={}&{}", c.url, ep, id, nd_auth(&c).replace("&f=json", "")))
+}
+#[tauri::command]
+async fn nd_cover(id: String, size: u32) -> Result<Vec<u8>, String> {
+    let url = format!("{}&size={}", nd_media("cover".into(), id)?, size.min(1200));
+    tauri::async_runtime::spawn_blocking(move || {
+        let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(20)).build();
+        let resp = agent.get(&url).call().map_err(|e| e.to_string())?; let mut v = Vec::new(); use std::io::Read; resp.into_reader().take(16 * 1024 * 1024).read_to_end(&mut v).map_err(|e| e.to_string())?; Ok(v)
+    }).await.map_err(|e| e.to_string())?
+}
+
 pub fn run() {
     tauri::Builder::default()
         // una sola Groma a la vez: si la abres otra vez, se muestra la que ya está abierta
@@ -562,7 +635,9 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
+        .invoke_handler(tauri::generate_handler![nd_connect, nd_status, nd_forget, nd_api, nd_media, nd_cover, load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, mini_move, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, restore_apartadas, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
+        // cerrar la ventana principal cierra Groma entera: el mini no se queda abierto sin música
+        .on_window_event(|w, e| { if let tauri::WindowEvent::Destroyed = e { if w.label() == "main" { w.app_handle().exit(0); } } })
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Groma");
 }
@@ -601,13 +676,17 @@ async fn web_get(url: String) -> Result<String, String> {
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct TagFields { album_artist: Option<String>, year: Option<String>, genre: Option<String>, label: Option<String>, has_cover: bool, #[serde(default)] has_disc: bool, #[serde(default)] mb_release: Option<String>, #[serde(default)] mb_group: Option<String>, #[serde(default)] title: Option<String>, #[serde(default)] artist: Option<String>, #[serde(default)] album: Option<String> }
 
-fn known_track(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
-    let c = read_cache(app);
-    if !c.files.contains_key(path) { return Err("Groma no conoce ese archivo".into()); }
+fn known_track(app: &AppHandle, path: &str) -> Result<PathBuf, String> { let c = read_cache(app); known_in(&c, path) }
+/// lo mismo, con la biblioteca ya leída: así no se vuelve a leer y descifrar todo el archivo de la biblioteca por cada canción
+fn known_in(c: &Cache, path: &str) -> Result<PathBuf, String> {
+    let path = &plain(path);
+    if !c.files.contains_key(path.as_str()) { return Err("Groma no conoce ese archivo".into()); }
     let p = PathBuf::from(path);
-    if !p.is_file() || !is_audio(&p) { return Err("no es una canción".into()); }
+    if !is_audio(&p) { return Err("no es una canción".into()); }
     if !c.roots.iter().any(|r| !r.is_empty() && p.starts_with(Path::new(r))) { return Err("está fuera de tus carpetas".into()); }
-    Ok(p)
+    let v = vpath(&p);
+    if !v.is_file() { return Err("ya no está en esa carpeta; puede que se haya movido o que el NAS no esté conectado".into()); }
+    Ok(v)
 }
 fn backups_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("respaldo-etiquetas");
@@ -711,7 +790,25 @@ fn strip_riff_info(b: &[u8]) -> Option<Vec<u8>> {
     }
     let n = (out.len() - 8) as u32; out[4..8].copy_from_slice(&n.to_le_bytes()); Some(out)
 }
+/// En Windows, un nombre de carpeta o archivo que termina en punto o espacio (común en archivos que vienen de un NAS,
+/// como "Tears of...") no se puede abrir con la ruta normal: Windows le quita ese punto y no encuentra el archivo.
+/// Con el prefijo \\?\ Windows usa la ruta tal cual. Solo se usa si la ruta normal no encuentra el archivo.
+fn vpath(p: &Path) -> PathBuf {
+    #[cfg(target_os = "windows")] {
+        let s = p.to_string_lossy();
+        if s.starts_with(r"\\?\") { return p.to_path_buf(); }
+        let odd = p.components().any(|c| { let n = c.as_os_str().to_string_lossy(); n != "." && n != ".." && (n.ends_with('.') || n.ends_with(' ')) });
+        if odd || !p.exists() {
+            let v = if let Some(rest) = s.strip_prefix(r"\\") { PathBuf::from(format!(r"\\?\UNC\{}", rest)) } else if p.is_absolute() { PathBuf::from(format!(r"\\?\{}", s.replace('/', "\\"))) } else { return p.to_path_buf(); };
+            if v.exists() { return v; }
+        }
+    }
+    p.to_path_buf()
+}
+/// la ruta normal, sin el prefijo \\?\ (para comparar con la biblioteca y mostrarla)
+fn plain(s: &str) -> String { if let Some(r) = s.strip_prefix(r"\\?\UNC\") { format!(r"\\{}", r) } else if let Some(r) = s.strip_prefix(r"\\?\") { r.to_string() } else { s.to_string() } }
 fn read_tf(p: &Path) -> Result<lofty::file::TaggedFile, String> {
+    let p = &vpath(p);
     match Probe::open(p).map_err(|e| e.to_string())?.read() {
         Ok(t) => Ok(t),
         Err(e) => {
@@ -755,7 +852,10 @@ fn restore_entry(app: &AppHandle, e: &BackupEntry) -> Result<(), String> {
 #[tauri::command]
 async fn write_tags(app: AppHandle, w: TagWrite) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let paths: Vec<PathBuf> = w.paths.iter().map(|p| known_track(&app, p)).collect::<Result<_, _>>()?;
+        // un archivo que Groma ya no conoce (se movió o se borró por fuera) se salta y se anota; los demás siguen
+        let mut unknown: Vec<serde_json::Value> = Vec::new();
+        let cache = read_cache(&app);
+        let paths: Vec<PathBuf> = w.paths.iter().filter_map(|p| match known_in(&cache, p) { Ok(x) => Some(x), Err(e) => { unknown.push(serde_json::json!({ "file": Path::new(p).file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default(), "path": p, "why": e })); None } }).collect();
         let cover = match &w.cover_url { Some(u) => Some(fetch_bytes(u)?), None => None };
         use base64::Engine;
         let disc = match &w.disc_png { Some(b) => { let raw = b.split(',').last().unwrap_or(""); let v = base64::engine::general_purpose::STANDARD.decode(raw).map_err(|_| "la foto del disco no es válida".to_string())?;
@@ -763,17 +863,19 @@ async fn write_tags(app: AppHandle, w: TagWrite) -> Result<String, String> {
         let mbid_ok = |x: &Option<String>| x.as_ref().map_or(true, |v| v.len() == 36 && v.chars().all(|c| c.is_ascii_hexdigit() || c == '-'));
         if !mbid_ok(&w.mb_release) || !mbid_ok(&w.mb_group) { return Err("código de MusicBrainz no válido".into()); }
         let at = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let id = format!("{}", at);
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let ms = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let id = format!("{}-{}", ms, SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst)); // único aunque se guarden varias tandas en el mismo segundo
         let dir = backups_dir(&app)?.join(&id); fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let mut entries = Vec::new();
         // primero el respaldo de todas; si alguna no se puede leer, no se toca ninguna
         let mut files = Vec::new();
-        let mut failed: Vec<serde_json::Value> = Vec::new();
+        let mut failed: Vec<serde_json::Value> = unknown;
         let fname = |p: &PathBuf| p.file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
         let mut okp: Vec<PathBuf> = Vec::new();
         for (k, p) in paths.iter().enumerate() {
             // un archivo que no se puede leer se salta (no se toca) y los demás siguen
-            let tf = match read_tf(p) { Ok(t) => t, Err(e) => { failed.push(serde_json::json!({ "file": fname(p), "path": p.to_string_lossy(), "why": why(&e) })); continue; } };
+            let tf = match read_tf(p) { Ok(t) => t, Err(e) => { failed.push(serde_json::json!({ "file": fname(p), "path": plain(&p.to_string_lossy()), "why": why(&e) })); continue; } };
             let tag = tf.primary_tag().or_else(|| tf.first_tag());
             let before = tag.map(get_fields).unwrap_or_default();
             let mut cover_file = None;
@@ -782,14 +884,16 @@ async fn write_tags(app: AppHandle, w: TagWrite) -> Result<String, String> {
             let mut disc_file = None;
             if let Some(t) = tag { if let Some(pic) = t.pictures().iter().find(|x| x.pic_type() == lofty::picture::PictureType::Media) {
                 let f = dir.join(format!("{}.disc.img", k)); fs::write(&f, pic.data()).map_err(|e| e.to_string())?; disc_file = Some(f.to_string_lossy().to_string()); } }
-            entries.push(BackupEntry { path: p.to_string_lossy().to_string(), before, cover_file, disc_file });
+            entries.push(BackupEntry { path: plain(&p.to_string_lossy()), before, cover_file, disc_file });
             files.push(tf); okp.push(p.clone());
         }
         let b = Backup { id: id.clone(), at, title: w.title.clone(), entries, undone: false };
         let saved_entries: Vec<BackupEntry> = b.entries.iter().map(|e| BackupEntry { path: e.path.clone(), before: e.before.clone(), cover_file: e.cover_file.clone(), disc_file: e.disc_file.clone() }).collect();
         fs::write(dir.join("respaldo.json"), serde_json::to_vec_pretty(&b).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        let mut done = 0usize;
-        for ((p, mut tf), ent) in okp.iter().zip(files.into_iter()).zip(saved_entries.iter()) {
+        let done: usize;
+        // se guardan varias a la vez (hasta 4), para que en una unidad de red no espere archivo por archivo.
+        // Cada archivo lo escribe un solo hilo de principio a fin, así que ninguno queda a medias por otro.
+        let work = |p: &PathBuf, mut tf: lofty::file::TaggedFile, ent: &BackupEntry| -> Option<serde_json::Value> {
             if tf.primary_tag().is_none() { let tt = tf.primary_tag_type(); tf.insert_tag(lofty::tag::Tag::new(tt)); }
             let tag = tf.primary_tag_mut().unwrap();
             if w.album_artist.is_some() { set_or_remove(tag, ItemKey::AlbumArtist, &w.album_artist); }
@@ -808,7 +912,7 @@ async fn write_tags(app: AppHandle, w: TagWrite) -> Result<String, String> {
             if w.mb_release.is_some() { set_or_remove(tag, ItemKey::MusicBrainzReleaseId, &w.mb_release); }
             if w.mb_group.is_some() { set_or_remove(tag, ItemKey::MusicBrainzReleaseGroupId, &w.mb_group); }
             let pstr = p.to_string_lossy().to_string();
-            let fix = w.files.iter().find(|f| known_track(&app, &f.path).map(|q| q.to_string_lossy() == pstr).unwrap_or(false)).cloned();
+            let fix = w.files.iter().find(|f| f.path == plain(&pstr)).cloned();
             if let Some(f) = &fix {
                 if let Some(v) = f.title.as_ref().filter(|v| !v.trim().is_empty()) { tag.set_title(v.clone()); }
                 if let Some(v) = f.artist.as_ref().filter(|v| !v.trim().is_empty()) { tag.set_artist(v.clone()); }
@@ -823,11 +927,26 @@ async fn write_tags(app: AppHandle, w: TagWrite) -> Result<String, String> {
             };
             if let Some(r) = bad {
                 let back = restore_entry(&app, ent).is_ok();
-                failed.push(serde_json::json!({ "file": name, "path": p.to_string_lossy(), "why": r, "restored": back }));
-                continue;
+                return Some(serde_json::json!({ "file": name, "path": plain(&p.to_string_lossy()), "why": r, "restored": back }));
             }
-            done += 1;
-        }
+            None
+                };
+        let jobs: std::sync::Mutex<Vec<(PathBuf, lofty::file::TaggedFile, BackupEntry)>> = std::sync::Mutex::new(
+            okp.iter().cloned().zip(files.into_iter()).zip(saved_entries.iter().map(|e| BackupEntry { path: e.path.clone(), before: e.before.clone(), cover_file: e.cover_file.clone(), disc_file: e.disc_file.clone() })).map(|((p, t), e)| (p, t, e)).rev().collect());
+        let fails: std::sync::Mutex<Vec<serde_json::Value>> = std::sync::Mutex::new(Vec::new());
+        let okn = std::sync::atomic::AtomicUsize::new(0);
+        let n_workers = jobs.lock().map(|j| j.len()).unwrap_or(0).clamp(1, 4);
+        std::thread::scope(|sc| {
+            for _ in 0..n_workers {
+                sc.spawn(|| loop {
+                    let next = jobs.lock().ok().and_then(|mut j| j.pop());
+                    let Some((p, tf, ent)) = next else { break };
+                    match work(&p, tf, &ent) { Some(f) => { if let Ok(mut v) = fails.lock() { v.push(f); } } None => { okn.fetch_add(1, std::sync::atomic::Ordering::SeqCst); } }
+                });
+            }
+        });
+        failed.extend(fails.into_inner().unwrap_or_default());
+        done = okn.into_inner();
         if done == 0 { let mut bb = b; bb.undone = true; let _ = fs::write(dir.join("respaldo.json"), serde_json::to_vec_pretty(&bb).unwrap_or_default()); }
         Ok(serde_json::json!({ "id": id, "done": done, "failed": failed }).to_string())
     }).await.map_err(|e| e.to_string())?
@@ -842,7 +961,7 @@ fn list_tag_backups(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
 #[tauri::command]
 async fn undo_tags(app: AppHandle, id: String) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if !id.chars().all(|c| c.is_ascii_digit()) { return Err("respaldo no válido".into()); }
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit() || c == '-') { return Err("respaldo no válido".into()); }
         let dir = backups_dir(&app)?.join(&id); let f = dir.join("respaldo.json");
         let mut b: Backup = serde_json::from_slice(&fs::read(&f).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         let mut n = 0;
@@ -863,8 +982,34 @@ async fn toggle_mini(app: AppHandle) -> Result<bool, String> {
         .title("Groma mini").inner_size(360.0, 104.0).min_inner_size(96.0, 56.0).max_inner_size(520.0, 520.0)
         .decorations(false).transparent(true).always_on_top(true).resizable(true).skip_taskbar(true).shadow(false)
         .build().map_err(|e| e.to_string())?;
+    // la primera vez aparece abajo a la derecha; si lo fijaste en otro lugar, el mini mismo vuelve ahí al abrir
+    if let (Ok(Some(m)), Ok(sf), Ok(sz)) = (w.current_monitor(), w.scale_factor(), w.outer_size()) { let a = m.work_area(); let pad = (20.0 * sf) as i32;
+        let _ = w.set_position(tauri::PhysicalPosition::new(a.position.x + a.size.width as i32 - sz.width as i32 - pad, a.position.y + a.size.height as i32 - sz.height as i32 - pad)); }
     let _ = w.set_focus();
     Ok(true)
+}
+// cambia el tamaño del mini sin que salte de lugar: la esquina más cercana de la pantalla queda fija
+fn mini_resize_anchored(w: &tauri::WebviewWindow, nw: u32, nh: u32) -> Result<(), String> {
+    let size = w.outer_size().map_err(|e| e.to_string())?;
+    let pos = w.outer_position().map_err(|e| e.to_string())?;
+    let (right, bottom) = match w.current_monitor() {
+        Ok(Some(m)) => { let a = m.work_area(); let cx = pos.x + size.width as i32 / 2; let cy = pos.y + size.height as i32 / 2;
+            (cx > a.position.x + a.size.width as i32 / 2, cy > a.position.y + a.size.height as i32 / 2) }
+        _ => (true, true),
+    };
+    let nx = if right { pos.x + size.width as i32 - nw as i32 } else { pos.x };
+    let ny = if bottom { pos.y + size.height as i32 - nh as i32 } else { pos.y };
+    w.set_size(tauri::PhysicalSize::new(nw, nh)).map_err(|e| e.to_string())?;
+    w.set_position(tauri::PhysicalPosition::new(nx, ny)).map_err(|e| e.to_string())?;
+    Ok(())
+}
+// vuelve a poner el mini donde lo dejaste la última vez, solo si ese punto sigue dentro de alguna pantalla
+#[tauri::command]
+fn mini_move(app: AppHandle, x: i32, y: i32) -> Result<(), String> {
+    let w = app.get_webview_window("mini").ok_or("El mini reproductor no está abierto")?;
+    let inside = w.available_monitors().map(|ms| ms.iter().any(|m| { let a = m.work_area(); x >= a.position.x - 40 && y >= a.position.y - 40 && x < a.position.x + a.size.width as i32 - 40 && y < a.position.y + a.size.height as i32 - 40 })).unwrap_or(false);
+    if inside { w.set_position(tauri::PhysicalPosition::new(x, y)).map_err(|e| e.to_string())?; }
+    Ok(())
 }
 // ---------- actualizaciones: Groma pregunta a los releases de GitHub si hay una versión nueva ----------
 // Solo descarga e instala cuando tú lo confirmas. El instalador viene firmado y Groma revisa la firma antes de abrirlo.
@@ -899,9 +1044,8 @@ fn mini_height(app: AppHandle, h: f64) -> Result<(), String> {
     let new_h = (h * sf).round() as i32;
     let dy = new_h - size.height as i32;
     if dy == 0 { return Ok(()); }
-    w.set_size(tauri::PhysicalSize::new(size.width, new_h as u32)).map_err(|e| e.to_string())?;
-    w.set_position(tauri::PhysicalPosition::new(pos.x, pos.y - dy)).map_err(|e| e.to_string())?;
-    Ok(())
+    let _ = pos;
+    mini_resize_anchored(&w, size.width, new_h as u32)
 }
 // Los modos del mini: normal (360 × 104), compacto (300 × 60) y vinilo (112 × 112, abajo a la izquierda de la pantalla).
 // Solo cambia el tamaño y el lugar de su propia ventana.
@@ -910,18 +1054,9 @@ fn mini_mode(app: AppHandle, mode: String) -> Result<(), String> {
     let w = app.get_webview_window("mini").ok_or("El mini reproductor no está abierto")?;
     let (mw, mh) = match mode.as_str() { "compacto" => (300.0, 60.0), "vinilo" => (112.0, 112.0), _ => (360.0, 104.0) };
     let sf = w.scale_factor().map_err(|e| e.to_string())?;
-    let size = w.inner_size().map_err(|e| e.to_string())?;
-    let pos = w.outer_position().map_err(|e| e.to_string())?;
     let (nw, nh) = ((mw * sf).round() as u32, (mh * sf).round() as u32);
-    w.set_size(tauri::PhysicalSize::new(nw, nh)).map_err(|e| e.to_string())?;
-    if mode == "vinilo" {
-        if let Ok(Some(m)) = w.current_monitor() { let a = m.work_area(); let pad = (20.0 * sf) as i32;
-            let _ = w.set_position(tauri::PhysicalPosition::new(a.position.x + pad, a.position.y + a.size.height as i32 - nh as i32 - pad)); }
-    } else {
-        // el borde de abajo queda donde estaba
-        let _ = w.set_position(tauri::PhysicalPosition::new(pos.x, pos.y + size.height as i32 - nh as i32));
-    }
-    Ok(())
+    // cambia de modo sin saltar: se queda en la esquina donde está
+    mini_resize_anchored(&w, nw, nh)
 }
 #[tauri::command]
 fn show_main(app: AppHandle) {
@@ -1042,21 +1177,70 @@ async fn acoustid_lookup(path: String, duration: f64) -> Result<String, String> 
 // Van a la Papelera de reciclaje, así que puedes recuperarlas desde ahí.
 #[derive(Deserialize)]
 pub struct CopyPair { keep: String, path: String }
+const APARTADAS: &str = "Groma - copias apartadas";
+#[derive(Serialize, Deserialize, Clone)]
+struct Apartada { from: String, to: String }
+fn apartadas_log(app: &AppHandle) -> Result<PathBuf, String> { Ok(data_file(app)?.with_file_name("copias_apartadas.json")) }
+/// la carpeta "Groma - copias apartadas" en la raíz de la misma unidad: mover ahí es casi instantáneo y no borra nada
+fn apartada_dest(p: &Path) -> Option<PathBuf> {
+    let mut base = PathBuf::new(); let mut rest = PathBuf::new();
+    for c in p.components() { match c { std::path::Component::Prefix(_) | std::path::Component::RootDir => base.push(c.as_os_str()), _ => rest.push(c.as_os_str()) } }
+    if base.as_os_str().is_empty() { return None; }
+    let mut d = base.join(APARTADAS).join(rest);
+    let mut n = 2; while d.exists() { let stem = p.file_stem()?.to_string_lossy().to_string(); let ext = p.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(); d.set_file_name(format!("{} ({}).{}", stem, n, ext)); n += 1; }
+    Some(d)
+}
+#[derive(Serialize)]
+struct TrashResult { recycled: usize, moved: usize, folder: String, failed: Vec<String> }
 #[tauri::command]
-async fn trash_copies(app: AppHandle, pairs: Vec<CopyPair>) -> Result<usize, String> {
+async fn trash_copies(app: AppHandle, pairs: Vec<CopyPair>) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let c = read_cache(&app);
+        let c = read_cache(&app); // una sola lectura de la biblioteca para todo el grupo
         let mut go: Vec<PathBuf> = Vec::new();
         for pr in &pairs {
-            if pr.keep == pr.path { return Err("No se puede mandar a la papelera la copia que se queda.".into()); }
-            let k = known_track(&app, &pr.keep)?; let p = known_track(&app, &pr.path)?;
+            if pr.keep == pr.path { return Err("No se puede apartar la copia que se queda.".into()); }
+            let k = known_in(&c, &pr.keep)?; let p = known_in(&c, &pr.path)?;
             if !k.is_file() { return Err(format!("La copia que se queda ya no está: {}", pr.keep)); }
             let (a, b) = match (c.files.get(&pr.keep), c.files.get(&pr.path)) { (Some(a), Some(b)) => (&a.track, &b.track), _ => return Err("Groma no conoce uno de esos archivos".into()) };
-            if a.title.trim().to_lowercase() != b.title.trim().to_lowercase() || (a.duration - b.duration).abs() >= 3.0 { return Err(format!("{} no parece una copia de la misma canción. No mandé nada a la papelera.", b.file_name)); }
+            if a.title.trim().to_lowercase() != b.title.trim().to_lowercase() || (a.duration - b.duration).abs() >= 3.0 { return Err(format!("{} no parece una copia de la misma canción. No toqué nada.", b.file_name)); }
             if !go.contains(&p) { go.push(p); }
         }
-        if go.is_empty() { return Ok(0); }
-        trash::delete_all(&go).map_err(|e| format!("No pude mandar los archivos a la papelera: {}", e))?;
-        Ok(go.len())
+        let mut r = TrashResult { recycled: 0, moved: 0, folder: String::new(), failed: vec![] };
+        let mut log: Vec<Apartada> = apartadas_log(&app).ok().and_then(|f| fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        for p in go {
+            // primero la Papelera de reciclaje; esta versión solo recicla y nunca borra del todo.
+            // Si la unidad no tiene papelera (una unidad de red), la copia se mueve a la carpeta apartada de esa misma unidad.
+            if trash::delete(&p).is_ok() && !p.exists() { r.recycled += 1; continue; }
+            if !p.exists() { r.failed.push(plain(&p.to_string_lossy())); continue; }
+            match apartada_dest(&p) {
+                Some(d) => {
+                    let ok = d.parent().map(|q| fs::create_dir_all(q).is_ok()).unwrap_or(false) && fs::rename(&p, &d).is_ok();
+                    if ok { r.moved += 1; r.folder = plain(&d.components().take_while(|c| c.as_os_str() != APARTADAS).collect::<PathBuf>().join(APARTADAS).to_string_lossy()); log.push(Apartada { from: p.to_string_lossy().to_string(), to: d.to_string_lossy().to_string() }); }
+                    else { r.failed.push(plain(&p.to_string_lossy())); }
+                }
+                None => r.failed.push(plain(&p.to_string_lossy())),
+            }
+        }
+        if r.moved > 0 { if let Ok(f) = apartadas_log(&app) { let _ = fs::write(f, serde_json::to_vec_pretty(&log).unwrap_or_default()); } }
+        // al terminar, abre la carpeta apartada en el Explorador para que tú decidas qué borrar (Groma no borra nada)
+        if r.moved > 0 && Path::new(&r.folder).is_dir() {
+            #[cfg(target_os = "windows")] { let _ = std::process::Command::new("explorer.exe").arg(&r.folder).spawn(); }
+            #[cfg(target_os = "macos")] { let _ = std::process::Command::new("open").arg(&r.folder).spawn(); }
+            #[cfg(all(unix, not(target_os = "macos")))] { let _ = std::process::Command::new("xdg-open").arg(&r.folder).spawn(); }
+        }
+        Ok(serde_json::to_string(&r).unwrap_or_default())
+    }).await.map_err(|e| e.to_string())?
+}
+/// devuelve a su lugar las copias apartadas (solo si su lugar original sigue libre)
+#[tauri::command]
+async fn restore_apartadas(app: AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let f = apartadas_log(&app)?;
+        let log: Vec<Apartada> = fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut keep = Vec::new(); let mut n = 0;
+        for a in log { let (from, to) = (PathBuf::from(&a.from), PathBuf::from(&a.to));
+            if to.is_file() && !from.exists() && from.parent().map(|q| q.is_dir()).unwrap_or(false) && fs::rename(&to, &from).is_ok() { n += 1; } else if to.is_file() { keep.push(a); } }
+        let _ = fs::write(&f, serde_json::to_vec_pretty(&keep).unwrap_or_default());
+        Ok(n)
     }).await.map_err(|e| e.to_string())?
 }

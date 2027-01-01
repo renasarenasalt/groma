@@ -32,11 +32,13 @@
   document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { menuOpen(false); setMode(b.dataset.mode); });
   $('mClose').onclick = () => T.core.invoke('toggle_mini');
 
-  // ---------- modos: normal, compacto (nombre, avance, volumen y letra) y vinilo (solo el disco, abajo a la izquierda) ----------
+  // ---------- modos: normal, compacto (nombre, avance, volumen y letra) y vinilo (solo el disco) ----------
   const SIZES = { normal: { lh: 104, ly: 172 }, compacto: { lh: 60, ly: 128 }, vinilo: { lh: 112, ly: 112 } };
   let MODE = localStorage.getItem('groma-mini-mode') || 'normal'; if (!SIZES[MODE]) MODE = 'normal';
   const markMode = () => { ['normal', 'compacto', 'vinilo'].forEach(m => document.documentElement.classList.toggle('m-' + m, m === MODE)); document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-current', String(b.dataset.mode === MODE))); };
   markMode();
+  // el modo también se elige en Ajustes de Groma: si cambia allá, el mini lo toma al instante
+  addEventListener('storage', e => { if (e.key === 'groma-mini-mode' && e.newValue && e.newValue !== MODE && SIZES[e.newValue]) { const m = e.newValue; MODE = ''; setMode(m); } });
   async function setMode(m) {
     if (m === MODE) return; mini.classList.add('swap'); lyrOn = false; mini.classList.remove('lyr-on', 'vol-on');
     await new Promise(r => setTimeout(r, 180)); MODE = m; localStorage.setItem('groma-mini-mode', m); markMode();
@@ -99,11 +101,16 @@
   T.event.listen('groma-mini-state', ({ payload: s }) => {
     if (s.title !== last.title) { $('t').textContent = s.title || 'Nada sonando'; $('a').textContent = s.artist || ''; requestAnimationFrame(() => { marq($('t')); marq($('a')); }); }
     // el disco real del álbum, si Groma encontró su foto; si no, la portada
-    if (s.cover !== last.cover || s.disc !== last.disc) { const u = s.cover ? `url("${s.cover}")` : 'none'; $('art').style.backgroundImage = s.disc ? `url("${s.disc}")` : u; $('behind').style.backgroundImage = u; }
+    if (s.cover !== last.cover || s.disc !== last.disc) { const u = s.cover ? `url("${s.cover}")` : 'none', art = $('art');
+      // siempre el vinilo del álbum: la foto del disco si Groma la encontró; si no, un vinilo con la portada como etiqueta
+      let lab = art.querySelector('.lab'); if (!lab) { lab = document.createElement('i'); lab.className = 'lab'; art.append(lab); }
+      art.classList.toggle('vin', !s.disc); art.style.backgroundImage = s.disc ? `url("${s.disc}")` : ''; lab.style.backgroundImage = s.disc ? 'none' : u; $('behind').style.backgroundImage = u; }
     if (!!s.playing !== !!last.playing && s.playing && !spin) spin = requestAnimationFrame(turn);
     if (s.color) mini.style.setProperty('--c', s.color);
+    // el anillo del vinilo toma los colores de la portada que suena
+    if (s.pal && s.pal.length && String(s.pal) !== String(last.pal)) { const c = s.pal; ['--r0', '--r1', '--r2', '--r3'].forEach((k, i) => mini.style.setProperty(k, c[i % c.length])); }
     mini.classList.toggle('playing', !!s.playing); $('ppi').setAttribute('d', s.playing ? 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' : 'M8 5v14l11-7z');
-    $('bar').style.width = (s.dur ? Math.min(100, s.pos / s.dur * 100) : 0) + '%';
+    { const pc = (s.dur ? Math.min(100, s.pos / s.dur * 100) : 0); $('bar').style.width = pc + '%'; $('bar').parentNode.style.setProperty('--p', pc + '%'); }
     mini.style.setProperty('--p', (s.dur ? Math.min(100, s.pos / s.dur * 100) : 0).toFixed(1) + '%');
     clock = { pos: s.pos || 0, at: performance.now(), playing: !!s.playing };
     if ('lkey' in s && s.lkey !== lkey) { lkey = s.lkey; lyr = s.lyr && s.lyr.length ? s.lyr : null; li = -2; $('lyr').replaceChildren(); showLyr(); }
@@ -115,5 +122,21 @@
     if (!last.playing || (document.documentElement.classList.contains('tall') && MODE !== 'vinilo')) { lt = 0; return; }
     rot = (rot + dt * 60) % 360; $('art').style.rotate = rot.toFixed(2) + 'deg'; spin = requestAnimationFrame(turn); }
   const fit = () => { const tall = innerHeight > 180 && MODE !== 'vinilo'; document.documentElement.classList.toggle('tall', tall); if (tall) $('art').style.rotate = '0deg'; else if (last.playing && !spin) spin = requestAnimationFrame(turn); }; addEventListener('resize', fit); fit();
+  // ---------- cristal Glass Pocket: la portada de atrás se ve a través de una lupa, como en la cápsula de Groma ----------
+  (() => { const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', 0); svg.setAttribute('height', 0); svg.style.position = 'absolute'; document.body.append(svg);
+    let key = '';
+    const build = () => { const r = mini.getBoundingClientRect(), w = Math.max(40, Math.round(r.width)), h = Math.max(40, Math.round(r.height)), k = w + 'x' + h; if (k === key) return; key = k;
+      const S = Math.min(2, devicePixelRatio || 1), W = Math.round(w * S), H = Math.round(h * S), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), d = im.data;
+      const bx = w / 2, by = h / 2, R = Math.min(bx, by), z = 1.25; let mx = 1; const off = new Float32Array(W * H * 2);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const rx = (x + .5) / S - bx, ry = (y + .5) / S - by, qx = Math.max(Math.abs(rx) - (bx - R), 0), qy = Math.max(Math.abs(ry) - (by - R), 0), e = Math.min(1, Math.hypot(qx, qy) / R), b = 1 + .22 * e * e * e, k2 = (y * W + x) * 2;
+        off[k2] = rx / z / b - rx; off[k2 + 1] = ry / z / b - ry; mx = Math.max(mx, Math.abs(off[k2]), Math.abs(off[k2 + 1])); }
+      for (let k = 0; k < W * H; k++) { d[k * 4] = 128 + Math.round(off[k * 2] / mx * 127); d[k * 4 + 1] = 128 + Math.round(off[k * 2 + 1] / mx * 127); d[k * 4 + 2] = 128; d[k * 4 + 3] = 255; }
+      g.putImageData(im, 0, 0);
+      svg.innerHTML = `<filter id="ml" x="0" y="0" width="${w}" height="${h}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feImage href="${c.toDataURL()}" x="0" y="0" width="${w}" height="${h}" result="m" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${(mx * 255 / 127).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="d"/><feGaussianBlur in="d" stdDeviation=".5"/></filter>`; };
+    new ResizeObserver(build).observe(mini); build(); })();
+  // ---------- posición: abajo a la derecha la primera vez; después, donde lo dejes. Cambiar de modo no lo mueve de esquina ----------
+  (() => { try { const p = JSON.parse(localStorage.getItem('groma-mini-pos') || 'null'); if (p && isFinite(p.x) && isFinite(p.y)) T.core.invoke('mini_move', { x: p.x, y: p.y }).catch(() => {}); } catch (e) {}
+    if (W && W.onMoved) { let t = 0; W.onMoved(({ payload: q }) => { clearTimeout(t); t = setTimeout(() => localStorage.setItem('groma-mini-pos', JSON.stringify({ x: q.x, y: q.y })), 250); }); }
+    T.core.invoke('mini_mode', { mode: MODE }).catch(() => {}); })();
   emit('hello');
 })();

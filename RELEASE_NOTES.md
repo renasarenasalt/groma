@@ -6,6 +6,21 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **Sonando es un tocadiscos:** el tocadiscos Groma, hecho desde el modelo 3D, con el vinilo del álbum que suena girando en el plato. El piloto toca y pausa. Los selectores 33 y 45 cambian la velocidad, y 45 otra vez pone 78. El brazo sube, viaja y baja la aguja al empezar, avanza con la canción, vuelve a su apoyo al terminar, y se puede arrastrar para ir a otra parte de la canción.
+- **La portada encima con un clic:** toca la miniatura junto al título y la portada queda al frente con el tocadiscos oscurecido detrás. Otro clic la guarda.
+- **El álbum por caras:** a la derecha, el disco en Cara A y Cara B (y C, D si es doble). También ahí están la letra y lo que sigue.
+- **Sala:** un eco de concierto que se enciende con el botón Sala. Elige Club, Teatro o Arena en Ajustes, Sonando. La señal original no cambia y el eco va aparte, sin embarrar los graves.
+- **Velocidad con o sin cambio de tono:** en Ajustes, Sonando: como un vinilo (la voz sube a 45 y 78) o manteniendo el tono (solo cambia el ritmo).
+- **Calidad a la vista:** íconos propios de Lossless y Máxima calidad, con el formato, los bits y los kHz del archivo.
+- **Botones del tocadiscos:** anterior, tocar y siguiente son los selectores negros con aro de aluminio. La barra de tiempo es de pasos, como el canto del plato, y cae en el agujero negro. El volumen es la franja de cobre.
+- **Cápsula más limpia:** aleatorio, repetir, Groma, letra y cola flotan encima de la cápsula como botones redondos; mini reproductor y Sonando en grande están en el ⋯. La lupa ya no tiene borde de color y va más fluida.
+- **Mini:** el vinilo del álbum, la barra de pasos con el agujero negro y los botones del tocadiscos.
+- **Navidrome:** en Ajustes, Biblioteca. Conecta tu servidor por localhost o su IP y escucha su música junto a la tuya. Groma solo lee: no borra, cambia ni marca nada en el servidor. La contraseña se guarda en el Administrador de credenciales.
+- **Mac:** la barra izquierda es Liquid Glass suave, flotando separada del borde.
+- **Arreglos:** cerrar Groma cierra también el mini; la barra izquierda se lee bien en modo claro; la letra ya no parpadea al salir de la barra; Sonando abre y cierra sin el corte del final.
+
+## Lo que trajo la 0.3.51
+
 - **Modo claro:** en Ajustes, Apariencia, Tema. El mismo cristal y la misma gravedad con luz de día; el reproductor funciona como una lupa fuerte sobre lo que pasa detrás, con el color apenas abierto y solo por dentro. Sonando se queda oscuro, con los colores de la portada.
 - **Groma en inglés:** en Ajustes, Apariencia, Idioma. Cambia al instante, sin cortar la música, también en el mini reproductor. Tus canciones y sus nombres no cambian.
 - **Distorsión en tiempo real:** lo que pasa detrás de la cápsula se dobla mientras haces scroll, no solo cuando te detienes. El color del borde ahora es poco y solo por dentro de la cápsula.

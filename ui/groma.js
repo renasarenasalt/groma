@@ -8,6 +8,9 @@ const TAURI = window.__TAURI__;
 const HAS = !!(TAURI && TAURI.core);
 // Windows 11 trae mica: la ventana es transparente y la barra lateral deja ver el escritorio borroso. En Windows 10 queda opaca
 if (HAS && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) navigator.userAgentData.getHighEntropyValues(['platformVersion']).then(v => { if (navigator.userAgentData.platform === 'Windows' && parseInt(v.platformVersion, 10) >= 13) document.documentElement.classList.add('mica'); }).catch(() => {});
+// en Mac la barra lateral es Liquid Glass suave: flota separada del borde, con canto de luz y lo de atrás difuminado
+if (/Macintosh|Mac OS X/.test(navigator.userAgent)) document.documentElement.classList.add('mac');
+document.documentElement.classList.add('cap-pisos', 'rz-pisos', 'sb2', 'plf-b', 'rs3d'); // 0.3.52: cápsula en dos pisos y cómo se adapta, elegidos por él
 const invoke = HAS ? TAURI.core.invoke : async () => { throw new Error('sin app'); };
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -32,6 +35,7 @@ function h(tag, attrs, ...kids) {
   return e;
 }
 const ICON = {
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg>',
   refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4"/></svg>',
   info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg>',
@@ -60,10 +64,15 @@ const ICON = {
 const ic = name => { const t = document.createElement('template'); t.innerHTML = ICON[name]; return t.content.firstChild; };
 
 /* ---------- ajustes que se guardan ---------- */
-const S = Object.assign({
-  xfade: false, fade: 6, vol: 0.8, muted: false, right: true, reduce: matchMedia('(prefers-reduced-motion: reduce)').matches, glow: true, spin: true,
+const S = Object.assign({ nowStyle: 'Tocadiscos', keepPitchSel: 'Como un vinilo', salaType: 'Arena', sala: false, ttSpeed: 33, ttTab: 'sides', ttCover: false,
+  xfade: false, fade: 6, vol: 0.8, muted: false, right: true, reduce: false, glow: true, spin: true,
   view: { artists: 'grid', albums: 'grid', genres: 'grid' }, sort: { songs: ['artist', 1], artists: 'name', albums: 'artist', genres: 'count' }, tree: {}
 }, load('groma-app', {}));
+// Las animaciones de Groma las decide su propio ajuste (Ajustes > Reducir movimiento), no el de Windows:
+// con "Efectos de animación" apagado en Windows, Groma las apagaba sola. Una vez, se vuelve a encender.
+// el cajón de discos es la vista de Álbumes por defecto (una vez; después queda la que elijas)
+if (!S.crateDef) { S.view = Object.assign({}, S.view, { albums: 'crate' }); S.crateDef = true; try { save('groma-app', S); } catch (e) {} }
+if (!S.reduceOwn) { S.reduce = false; S.reduceOwn = true; try { save('groma-app', S); } catch (e) {} }
 let saveT = 0; const saveS = () => { clearTimeout(saveT); saveT = setTimeout(() => save('groma-app', S), 200); };
 let SRC = load('groma-src', null); const saveSrc = () => save('groma-src', SRC);
 const A = { dirty: false }; // la bienvenida lo toca al terminar
@@ -104,8 +113,8 @@ async function netJSON(url) {
 
 /* ---------- idioma: Groma se escribe en español y, si eliges inglés, traduce lo que se ve en pantalla ---------- */
 const I18N = (() => {
-  const D = new Map(Object.entries({"(CC0). Textos de": "(CC0). Text from", ", con portada de la edición": ", with the edition's cover", ", sin enlace a Discogs": ", without a Discogs link", ", ya deshecho": ", already undone", ". Letras de": ". Lyrics from", ". No pude dejarlo como estaba; puedes deshacerlo en Ajustes > Datos de internet": ". I couldn't leave it as it was; you can undo it in Settings > Internet data", "A continuación": "Up next", "A la izquierda mezcla géneros vecinos, a la derecha se queda en el mismo.": "Left mixes in nearby genres, right stays in the same one.", "A la izquierda, más por el lado izquierdo.": "Left, more from the left side.", "Abre AcoustID e inicia sesión (con tu cuenta de MusicBrainz o de Google).": "Open AcoustID and sign in (with your MusicBrainz or Google account).", "Abre la página de desarrolladores de Discogs e inicia sesión con tu cuenta.": "Open the Discogs developers page and sign in with your account.", "Abrir Groma": "Open Groma", "Abrir Sonando": "Open Now playing", "Abrir Sonando en grande": "Open Now playing full size", "Abrir en carpeta": "Open in folder", "Abrir o cerrar la letra": "Open or close the lyrics", "Acerca de": "About", "Acerca de Groma": "About Groma", "Adelante (Alt + flecha derecha)": "Forward (Alt + right arrow)", "Agrega la carpeta donde guardas tus canciones. Groma solo la lee: nunca mueve ni borra tus archivos.": "Add the folder where you keep your songs. Groma only reads it: it never moves or deletes your files.", "Agregar a la cola": "Add to queue", "Ahora en el archivo": "Now in the file", "Ajustes": "Settings", "Al pausar, la música baja de velocidad con el vinilo hasta quedarse quieta. Al dar play, arranca desde abajo hasta sonar normal.": "When you pause, the music slows down with the vinyl until it stops. When you press play, it starts from low speed up to normal.", "Aleatorio": "Shuffle", "Algunos archivos no se guardaron": "Some files weren't saved", "Anterior": "Previous", "Antes de escribir, Groma guarda una copia de las etiquetas de ahora en sus datos. Puedes deshacerlo en Ajustes > Datos de internet.": "Before writing, Groma keeps a copy of the current tags in its data. You can undo it in Settings > Internet data.", "Apagados. Groma no se conecta a ningún sitio.": "Off. Groma doesn't connect to any site.", "Apágalo y Groma no se conecta a ningún sitio.": "Turn it off and Groma doesn't connect to any site.", "Archivo y etiquetas, luego LRCLIB": "File and tags, then LRCLIB", "Arrastra canciones o álbumes a esta playlist en el menú, o usa “Agregar a playlist” con clic derecho.": "Drag songs or albums onto this playlist in the menu, or use “Add to playlist” with a right click.", "Arrastra una canción sobre otra para cambiar el orden.": "Drag a song over another to change the order.", "Arreglos de": "Fixes from", "Artista del álbum": "Album artist", "Artista y título, o un enlace de MusicBrainz": "Artist and title, or a MusicBrainz link", "Artistas": "Artists", "Atajos de teclado": "Keyboard shortcuts", "Automático": "Automatic", "Avance de la canción": "Song progress", "Año": "Year", "Aún no escuchas nada en Groma. Lo que escuches aparecerá aquí.": "You haven't listened to anything in Groma yet. What you play will show up here.", "Aún no hay carpetas.": "No folders yet.", "Aún no tienes favoritas. Toca la estrella de una canción para agregarla.": "You don't have favorites yet. Tap a song's star to add it.", "Aún sin escuchar entera": "Not played all the way yet", "Balance izquierda y derecha": "Left and right balance", "Biblioteca": "Library", "Biografías": "Biographies", "Borra las fotos, biografías y letras guardadas. Se vuelven a buscar cuando hagan falta.": "Deletes the saved photos, biographies and lyrics. They're fetched again when needed.", "Borrar lo que Groma recuerda": "Delete what Groma remembers", "Borré el historial.": "I deleted the history.", "Botones y textos más grandes": "Bigger buttons and text", "Brote de neón": "Neon sprout", "Brote húmedo": "Damp sprout", "Buenos días": "Good morning", "Buscando en tu música…": "Searching your music…", "Buscando la foto del disco…": "Looking for the disc photo…", "Buscando la letra…": "Looking for the lyrics…", "Buscando las ediciones en MusicBrainz…": "Looking for editions on MusicBrainz…", "Buscando las ediciones…": "Looking for editions…", "Buscando los datos de este álbum en MusicBrainz…": "Looking for this album's data on MusicBrainz…", "Buscando una versión nueva…": "Looking for a new version…", "Buscar": "Search", "Buscar (Ctrl K)": "Search (Ctrl K)", "Buscar a mano en MusicBrainz": "Search MusicBrainz by hand", "Buscar canciones, artistas o álbumes": "Search songs, artists or albums", "Buscar datos en internet": "Look up data online", "Buscar de nuevo": "Search again", "Buscar el vinilo de todos los álbumes": "Find the vinyl for every album", "Buscar en mi música": "Search my music", "Buscar en toda la biblioteca": "Search the whole library", "Buscar sola en la música nueva": "Search new music automatically", "Buscar todo de nuevo": "Search everything again", "Búsqueda en pausa": "Search paused", "Búsqueda terminada": "Search finished", "Cada cuánto": "How often", "Cambia el cristal por cápsulas negras lisas, sin gravedad ni difuminado. Para equipos lentos o si algo se ve mal.": "Swaps the glass for plain black capsules, with no gravity or blur. For slow computers or if something looks wrong.", "Cambiar la foto": "Change the photo", "Cambios en tus archivos": "Changes to your files", "Canciones": "Songs", "Canciones al azar": "Random songs", "Canciones sin etiquetas": "Songs without tags", "Carpeta de red": "Network folder", "Carpetas": "Folders", "Cerrar": "Close", "Cerrar el mini": "Close the mini player", "Cerrar el panel": "Close the panel", "Clave de AcoustID": "AcoustID key", "Clave personal de Discogs": "Personal Discogs key", "Cola": "Queue", "Color de la portada detrás": "Cover color behind", "Color del disco": "Disc color", "Color del vinilo de Discogs.": "Vinyl color from Discogs.", "Color real del vinilo": "Real vinyl color", "Colores del álbum en la interfaz": "Album colors in the interface", "Compacto": "Compact", "Con": "With", "Conectado. Las canciones cuyo nombre de archivo no dice nada se reconocen por cómo suenan.": "Connected. Songs whose file name says nothing are recognized by how they sound.", "Contar lo que escuchas": "Count what you play", "Control de volumen": "Volume control", "Copia la \"API key\" de la aplicación y pégala aquí. Groma la prueba antes de guardarla.": "Copy the application's \"API key\" and paste it here. Groma tests it before saving it.", "Copiar la lista": "Copy the list", "Crea una aplicación: de nombre pon Groma y de versión el número de Groma. La página web es opcional.": "Create an application: name it Groma and use Groma's version number. The website is optional.", "Cristal más opaco": "More opaque glass", "Cristal que dobla la luz": "Glass that bends light", "Créditos": "Credits", "Cuadrícula": "Grid", "Cuando acaba un disco o una playlist, continúa con Groma.": "When an album or playlist ends, continue with Groma.", "Cuando agregas música, Groma busca en segundo plano el vinilo de los álbumes nuevos. No toca tus archivos.": "When you add music, Groma looks for the vinyl of new albums in the background. It doesn't touch your files.", "Cuando se acaba la cola, sigue con canciones del mismo género.": "When the queue ends, keep going with songs from the same genre.", "Cuántas portadas en alta calidad guarda Groma mientras está abierta.": "How many high quality covers Groma keeps while it's open.", "Cuánto curvan la luz el reproductor y los botones.": "How much the player and buttons bend the light.", "Código de la edición en vinilo": "Vinyl edition code", "Código del álbum": "Album code", "Cómo ver las canciones": "How to show songs", "Datos de": "Data from", "Datos de MusicBrainz.": "Data from MusicBrainz.", "Datos de internet": "Internet data", "De LRCLIB, solo si la canción no trae su letra en un archivo .lrc o en sus etiquetas.": "From LRCLIB, only if the song doesn't have its lyrics in an .lrc file or in its tags.", "De MusicBrainz y, si lo conectas, de Discogs: de qué color salió el disco y la foto real del disco. Si no lo encuentra, se queda negro.": "From MusicBrainz and, if you connect it, Discogs: what color the disc came out in and a real photo of it. If it isn't found, it stays black.", "De MusicBrainz: quién la compuso, quién escribió la letra, quién más toca y cuándo salió por primera vez. Se ve en Sonando.": "From MusicBrainz: who wrote it, who wrote the lyrics, who else plays and when it first came out. Shown in Now playing.", "De MusicBrainz: tipo de álbum, fecha de salida, sello, géneros, país y desde cuándo toca el artista.": "From MusicBrainz: album type, release date, label, genres, country and since when the artist has been playing.", "De Wikimedia Commons, con licencia libre.": "From Wikimedia Commons, with a free license.", "De Wikipedia: el texto del artista y del álbum, con su enlace para leer más.": "From Wikipedia: the artist and album text, with its link to read more.", "De dónde sacar la letra": "Where to get lyrics", "De qué va esta playlist (opcional)": "What this playlist is about (optional)", "Deja fuera notas de voz y tonos.": "Leaves out voice notes and ringtones.", "Dejar de fijar": "Unpin", "Describir portadas al lector de pantalla": "Describe covers to the screen reader", "Descripción": "Description", "Después": "Next", "Disco que gira": "Spinning disc", "Discogs sin conectar": "Discogs not connected", "Duración": "Length", "Duración del fundido": "Fade length", "Ediciones en vinilo": "Vinyl editions", "Edición": "Edition", "El color de la portada se derrama detrás de cada página.": "The cover color spills behind every page.", "El código de Groma está en GitHub": "Groma's code is on GitHub", "El de Windows": "Windows's", "El disco frena y arranca": "The disc slows down and starts up", "El disco gira al frente y la portada queda detrás, como su funda. También está en Más opciones dentro de Sonando.": "The disc spins in front and the cover sits behind, like its sleeve. It's also in More options inside Now playing.", "El disco gira detrás de la portada mientras suena.": "The disc spins behind the cover while it plays.", "El que anota la edición": "The one that notes the edition", "El resto de las etiquetas ya coincide.": "The rest of the tags already match.", "El ritmo del baile. House, disco y todo lo que pide moverse.": "Dance rhythm. House, disco and everything that makes you move.", "Elige el archivo de la playlist": "Choose the playlist file", "Elige una canción para empezar": "Choose a song to start", "Elige una carpeta de música": "Choose a music folder", "En Automático, Groma lo apaga si tu equipo no alcanza a dibujarlo fluido, y deja el cristal difuminado normal. Se aplica al volver a abrir Groma.": "On Automatic, Groma turns it off if your computer can't draw it smoothly, and keeps the normal blurred glass. It applies the next time you open Groma.", "En la lista, la canción que suena lleva una gota de metal líquido que se eriza con el bajo.": "In the list, the song that's playing has a liquid metal drop that bristles with the bass.", "En tu biblioteca": "In your library", "Encendidos. Eliges qué se busca y dónde en Datos de internet.": "On. You choose what's looked up and where in Internet data.", "Enlace o lista de canciones": "Link or song list", "Esa playlist es privada en Deezer. Hazla pública un momento y vuelve a intentarlo.": "That playlist is private on Deezer. Make it public for a moment and try again.", "Ese archivo no es una imagen que Groma pueda abrir.": "That file isn't an image Groma can open.", "Ese es un enlace corto de Deezer. Ábrelo en el navegador y copia el enlace completo, el que dice /playlist/ y un número.": "That's a short Deezer link. Open it in the browser and copy the full link, the one with /playlist/ and a number.", "Espacio para pausar, Ctrl y flechas para cambiar de canción, Ctrl K para buscar, Alt y flechas para volver.": "Space to pause, Ctrl and arrows to change songs, Ctrl K to search, Alt and arrows to go back.", "Español": "Español", "Esta canción no trae letra.": "This song has no lyrics.", "Esta letra no trae tiempos, así que avanza a un ritmo aproximado.": "These lyrics have no timings, so they move at an approximate pace.", "Esta playlist está vacía.": "This playlist is empty.", "Estas son las ediciones en vinilo que MusicBrainz tiene de este álbum. Elige la tuya. Si MusicBrainz no anotó el color, puedes elegirlo tú. Con Discogs conectado (Ajustes > Datos de internet) aparecen muchas más, con fotos.": "These are the vinyl editions MusicBrainz has for this album. Choose yours. If MusicBrainz didn't note the color, you can choose it. With Discogs connected (Settings > Internet data) many more show up, with photos.", "Estas son las ediciones en vinilo que tienen MusicBrainz y Discogs. Elige la tuya. Si no anotaron el color, puedes elegirlo tú.": "These are the vinyl editions MusicBrainz and Discogs have. Choose yours. If they didn't note the color, you can choose it.", "Esto ya no está en tu biblioteca": "This isn't in your library anymore", "Estos tienen varias ediciones de color. Puedes revisar cuál quieres en Elegir vinilo:": "These have several color editions. You can check which one you want in Choose vinyl:", "Evita cambios bruscos de luz al cambiar de canción o de página.": "Avoids sudden light changes when you change songs or pages.", "Exportar la playlist como CSV": "Export the playlist as CSV", "Exportar la playlist como M3U8": "Export the playlist as M3U8", "Favoritas que no escuchas hace rato": "Favorites you haven't played in a while", "Fijar arriba en el menú": "Pin to the top of the menu", "Fijar arriba en el menú de la izquierda": "Pin to the top of the left menu", "Foto del disco": "Disc photo", "Foto real del disco: no hay fotos de esta edición": "Real disc photo: there are no photos of this edition", "Foto real del disco: no hay una clara": "Real disc photo: there isn't a clear one", "Foto real del disco: sí": "Real disc photo: yes", "Fotos de artistas": "Artist photos", "Fuerte y rápido. Rock, metal y electrónica con empuje.": "Loud and fast. Rock, metal and electronic with drive.", "Gota de neodimio": "Neodymium drop", "Groma": "Groma", "Groma apagado: la música se detiene al terminar la cola.": "Groma off: the music stops when the queue ends.", "Groma armó una mezcla de este género con canciones de muchos de tus artistas.": "Groma made a mix of this genre with songs from many of your artists.", "Groma borra tu clave de Windows y deja de consultar Discogs. Lo que ya encontró sigue guardado.": "Groma deletes your key from Windows and stops checking Discogs. What it already found stays saved.", "Groma borra tu clave de Windows y deja de reconocer canciones por el sonido. Lo que ya identificó sigue guardado.": "Groma deletes your key from Windows and stops recognizing songs by sound. What it already identified stays saved.", "Groma deja de leerla. Tus archivos no se tocan.": "Groma stops reading it. Your files aren't touched.", "Groma elige la siguiente del mismo género.": "Groma picks the next one from the same genre.", "Groma escucha unos segundos de cada canción sin BPM en sus etiquetas, de a una y sin apuro. Solo lee tus archivos.": "Groma listens to a few seconds of each song with no BPM in its tags, one at a time and without hurry. It only reads your files.", "Groma mini": "Groma mini", "Groma muestra la canción una sola vez y suena la copia de mejor calidad, o la que elijas con Usar esta. Las copias que marques van a la Papelera de reciclaje, no se borran del todo.": "Groma shows the song only once and plays the best quality copy, or the one you choose with Use this one. The copies you mark go to the Recycle Bin, they aren't deleted for good.", "Groma no tiene cuentas ni sube tu música. Lo que recuerda se queda en esta computadora.": "Groma has no accounts and doesn't upload your music. What it remembers stays on this computer.", "Groma revisa al abrir si hay una versión nueva y te pregunta antes de instalarla.": "When it opens, Groma checks for a new version and asks you before installing it.", "Groma solo envía el nombre del artista, del álbum o de la canción. Lo que encuentra se guarda en esta computadora. Tus archivos de música solo cambian cuando tú lo confirmas.": "Groma only sends the name of the artist, album or song. What it finds is saved on this computer. Your music files only change when you confirm it.", "Groma solo lee estas carpetas. Solo cambia un archivo, o lo manda a la papelera, cuando tú lo confirmas.": "Groma only reads these folders. It only changes a file, or sends it to the recycle bin, when you confirm it.", "Groma todavía no escribe nada en tus archivos. Solo lo hace cuando tú lo confirmas desde un álbum.": "Groma doesn't write anything to your files yet. It only does it when you confirm it from an album.", "Groma vuelve a mostrar esas canciones como vienen en tus archivos. Tus archivos no cambian.": "Groma shows those songs again as they are in your files. Your files don't change.", "Groma: seguir con el mismo género": "Groma: keep going with the same genre", "Guardando en tus archivos…": "Saving to your files…", "Guardar en tus archivos": "Save to your files", "Guardar la foto del disco (aparte de la portada)": "Save the disc photo (apart from the cover)", "Guardar la mezcla como playlist": "Save the mix as a playlist", "Guardarla y fijarla a la izquierda": "Save it and pin it on the left", "Género": "Genre", "Géneros": "Genres", "Hepática húmeda": "Damp liverwort", "Idioma de Wikipedia": "Wikipedia language", "Ignorar audios de menos de 30 segundos": "Ignore audio shorter than 30 seconds", "Información": "Info", "Información de cada canción": "Info for each song", "Información de la canción": "Song info", "Inglés": "English", "Inicio": "Home", "Intensidad de la gravedad": "Gravity strength", "Ir a la carpeta": "Go to the folder", "Ir al artista": "Go to the artist", "Ir al inicio": "Go home", "Ir al álbum": "Go to the album", "Jala hacia arriba o toca para ver la letra": "Pull up or tap to see the lyrics", "Junta los dos canales, útil si oyes con un solo oído.": "Combines both channels, useful if you listen with one ear.", "LRCLIB, con tiempos": "LRCLIB, with timings", "LRCLIB, con tiempos (búsqueda)": "LRCLIB, with timings (search)", "LRCLIB, sin tiempos": "LRCLIB, without timings", "La clave se guarda en el Administrador de credenciales de Windows, no en archivos de Groma, y solo se envía a AcoustID. Para reconocer una canción, Groma lee su sonido (no lo cambia) y manda a AcoustID una huella de los primeros dos minutos, no el audio.": "The key is kept in the Windows Credential Manager, not in Groma's files, and is only sent to AcoustID. To recognize a song, Groma reads its sound (without changing it) and sends AcoustID a fingerprint of the first two minutes, not the audio.", "La clave se guarda en el Administrador de credenciales de Windows, no en archivos de Groma, y solo se envía a Discogs. No es tu contraseña: si generas otra en Discogs, esta deja de servir. Puedes desconectarla cuando quieras.": "The key is kept in the Windows Credential Manager, not in Groma's files, and is only sent to Discogs. It isn't your password: if you make another one on Discogs, this one stops working. You can disconnect it whenever you want.", "La cola está vacía. Reproduce un álbum, una playlist o una canción.": "The queue is empty. Play an album, a playlist or a song.", "La cola vuelve a empezar.": "The queue starts over.", "La cola ya estaba vacía.": "The queue was already empty.", "La pantalla grande que se abre desde la cápsula del reproductor.": "The big screen that opens from the player capsule.", "La portada del reproductor gira mientras suena.": "The player cover spins while it plays.", "La primera edición de color que encuentre; si no hay, el disco negro.": "The first color edition it finds; if there isn't one, the black disc.", "Las actualizaciones funcionan en la app instalada.": "Updates work in the installed app.", "Las etiquetas ya coinciden con MusicBrainz.": "The tags already match MusicBrainz.", "Las últimas que marcaste": "The last ones you marked", "Lee el título y el artista de cada portada.": "Reads the title and artist of each cover.", "Leer más en Wikipedia": "Read more on Wikipedia", "Lento pero con pulso. Para leer, cocinar o una tarde sin apuro.": "Slow but with a pulse. For reading, cooking or an unhurried afternoon.", "Letra": "Lyrics", "Letra de": "Lyrics from", "Letra sobre la cápsula": "Lyrics over the capsule", "Letras grandes en Sonando": "Big lyrics in Now playing", "Leyendo la playlist de Deezer…": "Reading the Deezer playlist…", "Limpiar": "Clear", "Limpiar la cola": "Clear the queue", "Liquen y musgo": "Lichen and moss", "Listo, lo vuelvo a buscar cuando haga falta.": "Done, I'll look for it again when needed.", "Listo, los olvidé.": "Done, I forgot them.", "Lo más escuchado": "Most played", "Lo más lento de tu biblioteca. Canciones suaves y quietas, para bajar el ritmo o dormir.": "The slowest in your library. Soft, still songs, to slow down or sleep.", "Lo más rápido de tu música. Punk, drum and bass y todo lo que corre.": "The fastest in your music. Punk, drum and bass and everything that runs.", "Lo que más escuchas": "What you play the most", "Lo que suena": "What's playing", "Lo que ya encontró queda guardado. Puedes empezar otra cuando quieras.": "What it already found stays saved. You can start another whenever you want.", "Lo que ya encontró se usa sin conectarse hasta que pase este tiempo.": "What it already found is used without connecting until this time passes.", "Los archivos M4A no tienen lugar para la foto del disco: en esos solo se guardan los códigos.": "M4A files have no place for the disc photo: only the codes are saved in those.", "Luego lo cambias con los botones de abajo en Sonando.": "You can change it later with the buttons at the bottom of Now playing.", "Mandar a la papelera": "Send to the recycle bin", "Marca las que quieres guardar en tus archivos. Solo cambian el título, el artista, el álbum y el año: no se renombra, mueve ni borra nada. Antes de escribir, Groma guarda una copia para que puedas deshacerlo.": "Mark the ones you want to save to your files. Only the title, artist, album and year change: nothing is renamed, moved or deleted. Before writing, Groma keeps a copy so you can undo it.", "Maximizar": "Maximize", "Medio tiempo. Música para trabajar sin que te saque de lo que haces.": "Mid tempo. Music to work to without pulling you out of what you're doing.", "Medir el ritmo para los mixes": "Measure the rhythm for the mixes", "Menú": "Menu", "Mini reproductor fijo, siempre encima": "Fixed mini player, always on top", "Minimizar": "Minimize", "Modo compacto": "Compact mode", "Modo normal": "Normal mode", "Modo vinilo": "Vinyl mode", "Mostrar el vinilo": "Show the vinyl", "Mostrar la cola": "Show the queue", "Mostrar la letra": "Show the lyrics", "Mostrar u ocultar la cola": "Show or hide the queue", "Muestra la letra con texto grande cuando la tenga.": "Shows the lyrics in big text when it has them.", "Muro de musgo": "Moss wall", "Musgo de turbera": "Peat moss", "Musgo y micelio": "Moss and mycelium", "MusicBrainz está ocupado y pidió esperar. Sigo intentando…": "MusicBrainz is busy and asked to wait. I'll keep trying…", "MusicBrainz no respondió. Prueba otra vez en unos minutos.": "MusicBrainz didn't answer. Try again in a few minutes.", "MusicBrainz no tiene ediciones en vinilo de este álbum. Puedes buscar otro abajo.": "MusicBrainz has no vinyl editions of this album. You can search for another one below.", "MusicBrainz y Discogs": "MusicBrainz and Discogs", "Muy rápido y brillante. Para cuando quieres subir la energía de golpe.": "Very fast and bright. For when you want to raise the energy all at once.", "Más agudos": "More treble", "Más canciones": "More songs", "Más color detrás del cristal para leer mejor.": "More color behind the glass to read better.", "Más contraste": "More contrast", "Más escuchadas": "Most played", "Más escuchados": "Most played", "Más graves": "More bass", "Más opciones": "More options", "Nada sonando": "Nothing playing", "No encontré canciones en esas carpetas.": "I didn't find songs in those folders.", "No encontré canciones en esas carpetas. Vuelve atrás y elige otra.": "I didn't find songs in those folders. Go back and choose another one.", "No encontré canciones en eso. Revisa que el archivo sea el CSV o M3U8 de la playlist.": "I didn't find songs in that. Check that the file is the playlist's CSV or M3U8.", "No encontré el archivo de música.": "I didn't find the music file.", "No encontré este álbum en MusicBrainz. Búscalo abajo.": "I didn't find this album on MusicBrainz. Search for it below.", "No encontré este álbum en MusicBrainz. Revisa Ajustes > Datos de internet.": "I didn't find this album on MusicBrainz. Check Settings > Internet data.", "No encontré nada con eso en tu biblioteca. Prueba con otra palabra.": "I didn't find anything with that in your library. Try another word.", "No encontré nada con eso.": "I didn't find anything with that.", "No encontré una edición en vinilo": "I didn't find a vinyl edition", "No hay canciones identificadas por guardar.": "There are no identified songs to save.", "No hay canciones repetidas.": "There are no repeated songs.", "No hay canciones sin etiquetas por revisar.": "There are no untagged songs to check.", "No hay más canciones en la cola.": "There are no more songs in the queue.", "No mandé nada a la papelera.": "I didn't send anything to the recycle bin.", "No marcaste nada, así que no cambié nada.": "You didn't mark anything, so I didn't change anything.", "No pude abrir el enlace.": "I couldn't open the link.", "No pude abrir el mini reproductor:": "I couldn't open the mini player:", "No pude abrir el selector de archivos.": "I couldn't open the file picker.", "No pude abrir el selector de carpetas.": "I couldn't open the folder picker.", "No pude abrir la carpeta del archivo.": "I couldn't open the file's folder.", "No pude abrir la ventana para guardar.": "I couldn't open the save window.", "No pude copiar la lista.": "I couldn't copy the list.", "No pude deshacerlo:": "I couldn't undo it:", "No pude guardar el archivo:": "I couldn't save the file:", "No pude guardar esa imagen. Prueba con una más liviana.": "I couldn't save that image. Try a lighter one.", "No pude instalar la actualización:": "I couldn't install the update:", "No pude leer esa carpeta. Revisa que exista y que Groma tenga permiso.": "I couldn't read that folder. Check that it exists and that Groma has permission.", "No pude leer ese archivo:": "I couldn't read that file:", "No pude leer la playlist:": "I couldn't read the playlist:", "No pude leer las etiquetas de este álbum:": "I couldn't read this album's tags:", "No pude preparar el sonido. Quedó como estaba.": "I couldn't set up the sound. It stayed as it was.", "No pude revisar si hay una versión nueva.": "I couldn't check for a new version.", "No pude revisar si hay una versión nueva. Revisa tu conexión e inténtalo otra vez.": "I couldn't check for a new version. Check your connection and try again.", "No reconozco ese enlace. Groma lee enlaces de playlists de Deezer, Spotify y YouTube Music.": "I don't recognize that link. Groma reads playlist links from Deezer, Spotify and YouTube Music.", "No se guardó.": "It wasn't saved.", "Nombre de la playlist": "Playlist name", "Normal": "Normal", "Nueva playlist": "New playlist", "Ocultar la cola": "Hide the queue", "Olvida las veces escuchadas y lo último que sonó. Tus playlists y tus archivos se quedan.": "Forgets play counts and what played last. Your playlists and your files stay.", "Olvida lo guardado y lo vuelve a buscar cuando abras cada página.": "Forgets what's saved and looks it up again when you open each page.", "Olvidar lo identificado": "Forget what was identified", "Olvidar los datos de internet": "Forget the internet data", "Olvidar y buscar": "Forget and search", "Para descubrir en tu biblioteca": "To discover in your library", "Para discos que se oyen de corrido. La siguiente ya está cargada y entra justo al terminar.": "For albums meant to be heard straight through. The next one is already loaded and comes in right at the end.", "Para empezar": "To start", "Para ti": "For you", "Para tocar con menos precisión.": "To tap with less precision.", "Paso firme y ligero. Pop, funk y canciones que se dejan cantar.": "A firm, light step. Pop, funk and songs you can sing along to.", "Paso tranquilo, con algo de swing. Mucho hip hop y canciones relajadas caben aquí.": "An easy pace, with some swing. Lots of hip hop and relaxed songs fit here.", "Pega aquí el enlace de la playlist, o una lista de canciones (Artista - Canción, una por línea)": "Paste the playlist link here, or a list of songs (Artist - Song, one per line)", "Pega aquí la clave de tu aplicación": "Paste your application's key here", "Pega aquí tu clave de Discogs": "Paste your Discogs key here", "Pega la clave primero.": "Paste the key first.", "Pega un enlace o elige un archivo.": "Paste a link or choose a file.", "Playlist traída": "Imported playlist", "Playlists": "Playlists", "Por década": "By decade", "Por el nombre del archivo.": "By the file name.", "Por escuchar": "To listen", "Portadas grandes en memoria": "Big covers in memory", "Primero busca un archivo .lrc junto a la canción o la letra guardada en el archivo.": "First it looks for an .lrc file next to the song or the lyrics saved in the file.", "Probando la clave con AcoustID…": "Testing the key with AcoustID…", "Probando la clave con Discogs…": "Testing the key with Discogs…", "Probar y guardar": "Test and save", "Puede que lo hayas movido o borrado de la carpeta.": "You may have moved or deleted it from the folder.", "Pégala aquí. Groma la prueba antes de guardarla.": "Paste it here. Groma tests it before saving it.", "Que Groma elija": "Let Groma choose", "Que todas las canciones suenen parecido de fuerte.": "Make all songs sound about equally loud.", "Quita la caída, el rebote y la deformación. Lo que cambia, cambia con un fundido corto.": "Removes the drop, the bounce and the squash. What changes, changes with a short fade.", "Quitar de Favoritas": "Remove from Favorites", "Qué buscar": "What to look up", "Qué mostrar a la derecha": "What to show on the right", "Qué mostrar a la derecha al abrir": "What to show on the right when it opens", "Recomendado para ti": "Recommended for you", "Repetir": "Repeat", "Repetir esta canción": "Repeat this song", "Repetir la cola": "Repeat the queue", "Reproducción": "Playback", "Reproducir": "Play", "Reproducir al azar": "Shuffle play", "Revisar al abrir": "Check when it opens", "Reviso tus carpetas. Solo leo lo nuevo o lo que cambió.": "I'm checking your folders. I only read what's new or changed.", "Ritmo alto y sostenido. Bueno para el gimnasio o un viaje en carretera.": "High, steady rhythm. Good for the gym or a road trip.", "Rocío de bosque": "Forest dew", "Rápido y conectado. Para correr un poco o limpiar la casa con energía.": "Fast and connected. For a short run or cleaning the house with energy.", "Salió por primera vez": "First released", "Se borran las veces escuchadas y lo último que sonó.": "Play counts and what played last are deleted.", "Seguir sonando al terminar": "Keep playing at the end", "Selección rápida": "Quick picks", "Si Groma te sirve, puedes apoyarla con un café.": "If Groma is useful to you, you can support it with a coffee.", "Si la canción no trae portada, usa cover.jpg o folder.jpg, como foobar2000.": "If the song has no cover, it uses cover.jpg or folder.jpg, like foobar2000.", "Si la canción trae letra con tiempos, una isla de cristal sale de la cápsula de abajo y la letra avanza con la canción.": "If the song has timed lyrics, a glass island comes out of the bottom capsule and the lyrics move with the song.", "Si lo apagas, el fondo y el cristal quedan en blanco y gris.": "If you turn it off, the background and glass stay white and gray.", "Si lo apagas, solo busca cuando tocas Buscar actualizaciones.": "If you turn it off, it only checks when you tap Check for updates.", "Si no está en ese idioma, usa español y luego inglés.": "If it isn't in that language, it uses Spanish and then English.", "Siguiente": "Next", "Silenciar": "Mute", "Sin cambios": "No changes", "Sin conectar. Discogs tiene muchas más ediciones y fotos de discos; para usarlas, conéctalo con tu cuenta.": "Not connected. Discogs has many more editions and disc photos; to use them, connect it with your account.", "Sin conectar. Reconoce una canción por cómo suena, aunque el archivo se llame \"pista 01\". Para usarlo, conéctalo con tu propia clave.": "Not connected. It recognizes a song by how it sounds, even if the file is called \"track 01\". To use it, connect it with your own key.", "Sin destellos ni parpadeos": "No flashes or flicker", "Sin edición en vinilo conocida": "No known vinyl edition", "Sin fecha": "No date", "Sin foto del disco": "No disc photo", "Sin género": "No genre", "Sin nota de edición": "No edition note", "Sin portada en Cover Art Archive": "No cover on Cover Art Archive", "Sin silencio entre canciones": "No silence between songs", "Sin tiempos: avanza a un ritmo aproximado.": "No timings: it moves at an approximate pace.", "Sin vinilo": "No vinyl", "Sin álbum": "No album", "Sirve para tus mixes y lo más escuchado. Todo se queda en esta computadora.": "Used for your mixes and most played. Everything stays on this computer.", "Solo el archivo": "Only the file", "Solo en la app instalada.": "Only in the installed app.", "Solo entran las canciones que tienes en tu música. No hace falta iniciar sesión.": "Only the songs you have in your music come in. No need to sign in.", "Solo la portada, sin disco.": "Only the cover, no disc.", "Solo se borra la lista. Tus canciones se quedan donde están.": "Only the list is deleted. Your songs stay where they are.", "Sonando": "Now playing", "Spotify y YouTube Music:": "Spotify and YouTube Music:", "Suelo de bosque": "Forest floor", "Suelta canciones aquí": "Drop songs here", "Suena después": "Plays next", "Texto de Wikipedia, licencia CC BY-SA.": "Text from Wikipedia, CC BY-SA license.", "Textos secundarios más claros.": "Clearer secondary text.", "Tipo de vista": "View type", "Toca \"Generate new token\" y copia la clave que aparece.": "Tap \"Generate new token\" and copy the key that appears.", "Toda la biblioteca": "Whole library", "Toda tu música de este ritmo": "All your music at this tempo", "Todas las canciones": "All songs", "Todavía estoy midiendo el ritmo de tu música para armar este mix.": "I'm still measuring the rhythm of your music to make this mix.", "Todavía no consulta nada.": "It hasn't looked anything up yet.", "Todavía no consulta ningún sitio. Abre un álbum o un artista y vuelve aquí.": "It hasn't checked any site yet. Open an album or an artist and come back here.", "Todavía no hay música": "No music yet", "Todavía no la escuchas entera.": "You haven't played it all the way yet.", "Todavía no revisa ningún vinilo. Abre un álbum para que lo busque.": "It hasn't checked any vinyl yet. Open an album so it looks for it.", "Todos, de la A a la Z": "All, from A to Z", "Traer de otra app…": "Import from another app…", "Traer una playlist": "Import a playlist", "Tu elección se guarda en los datos de Groma, no en tus archivos, y se usa en toda la app.": "Your choice is saved in Groma's data, not in your files, and it's used across the app.", "Tu mix": "Your mix", "Tu música como está en tu disco.": "Your music as it is on your drive.", "Tus géneros": "Your genres", "Título": "Title", "Título, artista y álbum": "Title, artist and album", "Un ritmo que ya se mueve. Bueno para caminar o arrancar el día.": "A rhythm that already moves. Good for walking or starting the day.", "Una canción entra mientras la otra se va.": "One song comes in while the other leaves.", "Usar la foto real del disco": "Use the real disc photo", "Usar la foto real del disco cuando la haya": "Use the real disc photo when there is one", "Usar la portada de la carpeta": "Use the folder's cover", "Usar las portadas": "Use the covers", "Ventana": "Window", "Ver el vinilo": "See the vinyl", "Ver género": "See genre", "Ver los anteriores": "See earlier ones", "Ver más": "See more", "Ver tu mix": "See your mix", "Vinilo": "Vinyl", "Volumen": "Volume", "Volver (Alt + flecha izquierda)": "Back (Alt + left arrow)", "Volver a la portada": "Back to the cover", "Volver a leer la biblioteca": "Read the library again", "Ya escuchaste todo lo que hay en tu biblioteca.": "You've already listened to everything in your library.", "Ya no quedan copias repetidas.": "There are no repeated copies left.", "Ya tiene una foto del disco": "It already has a disc photo", "archivo no se pudo guardar": "file couldn't be saved", "archivo quedó guardado": "file was saved", "archivos no se pudieron guardar": "files couldn't be saved", "bajo licencia CC BY-SA. Fotos de": "under a CC BY-SA license. Photos from", "borgoña": "burgundy", "café": "brown", "canciones que aún no suenan": "songs not played yet", "canción": "song", "canción que aún no suena": "song not played yet", "canción tiene": "song has", "carmesí": "crimson", "con imagen": "with image", "de color": "color", "edición": "edition", "el enlace trae el nombre y la foto. Las canciones vienen del archivo CSV que puedes descargar con Exportify (Spotify), Google Takeout (YouTube Music), TuneMyMusic o Soundiiz.": "the link brings the name and photo. The songs come from the CSV file you can download with Exportify (Spotify), Google Takeout (YouTube Music), TuneMyMusic or Soundiiz.", "el que falló": "the one that failed", "elige su archivo M3U8 o CSV.": "choose its M3U8 or CSV file.", "en remolino": "swirled", "error de decodificación": "decoding error", "falló:": "failed:", "formato no compatible": "unsupported format", "género": "genre", "géneros": "genres", "hace un momento": "a moment ago", "la etiqueta del archivo": "the file's tag", "limón": "lemon", "los que fallaron": "the ones that failed", "ninguna de color": "none in color", "no encontré letra": "I didn't find lyrics", "no tiene ese dato": "doesn't have that data", "pega el enlace y listo.": "paste the link and that's it.", "por el nombre del archivo o por el sonido": "by the file name or by the sound", "por el nombre del archivo, como \"Artista - Canción\"": "by the file name, like \"Artist - Song\"", "problema de red o archivo": "network or file problem", "respondió bien": "answered fine", "salmón": "salmon", "sin app": "no app", "translúcido": "translucent", "tu elección": "your choice", "un archivo": "a file", "un archivo .lrc junto a la canción": "an .lrc file next to the song", "vacío": "empty", "¿Borrar el historial?": "Delete the history?", "¿Desconectar AcoustID?": "Disconnect AcoustID?", "¿Desconectar Discogs?": "Disconnect Discogs?", "¿Deshacer este cambio?": "Undo this change?", "¿Detener la búsqueda?": "Stop the search?", "¿Olvidar lo identificado?": "Forget what was identified?", "¿Quitar esta carpeta de Groma?": "Remove this folder from Groma?", "Álbum": "Album", "Álbum de estudio": "Studio album", "Álbumes": "Albums", "Álbumes y artistas": "Albums and artists", "Última respuesta de cada sitio": "Last answer from each site", "Últimas consultas": "Latest lookups", "álbum": "album", "álbumes": "albums", "ámbar": "amber", "0 canciones": "0 songs", "Agregar": "Add", "Atrás": "Back", "Buscando archivos…": "Looking for files…", "Colores del álbum": "Album colors", "Como Música o Descargas": "Like Music or Downloads", "Cristal completo": "Full glass", "Cómo quieres que se vea": "How you want it to look", "El cristal y los botones toman los colores de lo que suena.": "The glass and buttons take the colors of what's playing.", "Elige una o varias. Groma junta todo en una sola biblioteca y no mueve ni copia tus archivos.": "Choose one or several. Groma puts everything in one library and doesn't move or copy your files.", "Empezar": "Start", "Las portadas de lo que Groma va leyendo caen hacia el centro. Solo pasa esta vez: después recuerda lo que leyó y abre al instante.": "The covers of what Groma reads fall toward the center. This only happens once: afterwards it remembers what it read and opens instantly.", "Leer mi música": "Read my music", "Leyendo tu música": "Reading your music", "Ya casi": "Almost there", "Muy pronto, también localhost": "Coming soon, localhost too", "Navidrome o un servidor": "Navidrome or a server", "Paso 1 de 3": "Step 1 of 3", "Paso 2 de 3": "Step 2 of 3", "Paso 3 de 3": "Step 3 of 3", "Quita la caída, el rebote y la deformación.": "Removes the drop, the bounce and the squash.", "Reducir movimiento": "Reduce motion", "Ruta de la carpeta en la red": "Network folder path", "SMB, como un NAS u otra PC": "SMB, like a NAS or another PC", "Seguir escuchando": "Keep listening", "Seguir mientras lee": "Keep going while it reads", "Si tu equipo va lento, apágalo y Groma usa cápsulas lisas.": "If your computer is slow, turn it off and Groma uses plain capsules.", "Tu música, la que ya tienes, con peso y con luz.": "Your music, the music you already have, with weight and light.", "USB o un segundo disco": "USB or a second drive", "Un disco externo": "An external drive", "Una carpeta de este equipo": "A folder on this computer", "Una carpeta en la red": "A folder on the network", "¿De dónde viene tu música?": "Where does your music come from?", "Buenas tardes": "Good afternoon", "Buenas noches": "Good evening", "Apariencia": "Appearance", "Accesibilidad": "Accessibility", "Privacidad": "Privacy", "Idioma": "Language", "Idioma de Groma": "Groma's language", "English": "English", "Favoritas": "Favorites", "Todas": "All", "El idioma de los menús, botones y avisos de Groma. Tus canciones no cambian.": "The language of Groma's menus, buttons and notices. Your songs don't change.", "Siempre": "Always", "Nunca": "Never", "Modo ligero": "Lite mode", "Abrir": "Open", "Abrir AcoustID": "Open AcoustID", "Abrir Discogs": "Open Discogs", "Abrir el mix": "Open the mix", "Activar sonido": "Unmute", "Actualizaciones": "Updates", "Agregadas": "Added", "Agregadas hace poco": "Recently added", "Agregado hace poco": "Recently added", "Agregados hace poco": "Recently added", "Agregar a Favoritas": "Add to Favorites", "Agregar a playlist…": "Add to playlist…", "Agregar carpeta": "Add folder", "Apagar Groma": "Turn Groma off", "Archivo": "File", "Artista": "Artist", "Artista desconocido": "Unknown artist", "Audio mono": "Mono audio", "Bien": "Good", "Bienvenida a Groma": "Welcome to Groma", "Borrar": "Delete", "Borrar historial": "Delete history", "Borrar playlist": "Delete playlist", "Buscando vinilos": "Looking for vinyls", "Buscando…": "Searching…", "Buscar actualizaciones": "Check for updates", "Cada mes": "Every month", "Cada semana": "Every week", "Cada tres meses": "Every three months", "Cambiar foto": "Change photo", "Cambiar nombre": "Rename", "Campo": "Field", "Cancelar": "Cancel", "Cerrar Sonando (Esc)": "Close Now playing (Esc)", "Compuesta por": "Composed by", "Conectar AcoustID": "Connect AcoustID", "Conectar Discogs": "Connect Discogs", "Copias repetidas": "Repeated copies", "Crear": "Create", "Crear playlist": "Create playlist", "Desconectar": "Disconnect", "Deshacer": "Undo", "Detener": "Stop", "Ecualizador": "Equalizer", "Editar": "Edit", "Editar playlist": "Edit playlist", "Elegir": "Choose", "Elegir archivo…": "Choose file…", "Elegir foto…": "Choose photo…", "Elegir vinilo": "Choose vinyl", "Entendido": "Got it", "Escrita por": "Written by", "Escuchada": "Played", "Escuchado hace poco": "Recently played", "Esporofito dorado": "Golden sporophyte", "Exportar CSV (Spotify, YouTube Music…)": "Export CSV (Spotify, YouTube Music…)", "Exportar M3U8": "Export M3U8", "Fondo": "Background", "Fundido cruzado": "Crossfade", "Grupo": "Group", "Guardar": "Save", "Hacer otro": "Make another", "Identificar": "Identify", "Identificar canciones": "Identify songs", "Igualar volumen": "Even out volume", "Instalar": "Install", "Letras": "Lyrics", "Lista": "List", "Listo": "Done", "Muchas": "Many", "Pocas": "Few", "Musgo estrella": "Star moss", "Musgo terciopelo": "Velvet moss", "Nada": "Nothing", "Negro": "Black", "Nombre": "Name", "Nombre nuevo": "New name", "Novedades": "What's new", "Nuevo": "New", "Nunca escuchadas": "Never played", "Olvidar": "Forget", "Ordenar": "Sort", "Otro reproductor:": "Another player:", "Otros colores": "Other colors", "Pausar": "Pause", "Playlist fija": "Pinned playlist", "Pon algo a sonar primero.": "Play something first.", "Poner esta portada": "Use this cover", "Portada": "Cover", "Portada difuminada": "Blurred cover", "Prender Groma": "Turn Groma on", "Primeras 400": "First 400", "Producida por": "Produced by", "Quitar": "Remove", "Reproducir ahora": "Play now", "Revisar copias": "Check copies", "Salió": "Released", "Seguir": "Continue", "Sello": "Label", "Sencillo": "Single", "Sigue escuchando": "Keep listening", "Solista": "Solo artist", "Suave": "Soft", "Suena esta": "This one plays", "Usar esta": "Use this one", "Usar este vinilo": "Use this vinyl", "Ver canciones": "See songs", "Ver todo": "See all", "Ver todos": "See all", "Vinilos revisados": "Vinyls checked", "Voces": "Vocals", "Volumen bajo": "Low volume", "Volver a buscar": "Search again", "Volver a leer": "Read again", "Tema": "Theme", "Oscuro": "Dark", "Claro": "Light", "Claro pone el fondo y el cristal con luz de día. Sonando se queda oscuro, con los colores de la portada.": "Light puts the background and glass in daylight. Now playing stays dark, with the cover colors."}));
-  const T = [["^\\ Guardar\\ título,\\ artista\\ y\\ álbum\\ en\\ (.+?)\\ sin\\ etiquetas$", " Save title, artist and album in {1} without tags", " Guardar título, artista y álbum en "], ["^\\ Ya\\ identificó\\ (.+?)\\.$", " It already identified {1}.", " Ya identificó "], ["^\\ (.+?)\\ en\\ vinilo\\ \\((.+?)\\ de\\ MusicBrainz,\\ (.+?)\\ de\\ Discogs(.+?)\\)\\.\\ De\\ color:\\ (.+?)\\.\\ Elegí\\ (.+?)(.+?)\\.\\ (.+?)\\.$", " {1} on vinyl ({2} from MusicBrainz, {3} from Discogs{4}). In color: {5}. I chose {6}{7}. {8}.", " de MusicBrainz, "], ["^,\\ que\\ salió\\ en\\ (.+)$", ", released in {1}", ", que salió en "], ["^,\\ también\\ (.+)$", ", also {1}", ", también "], ["^;\\ error\\ de\\ medio\\ (.+)$", "; media error {1}", "; error de medio "], ["^Abrir\\ el\\ mix\\ (.+?),\\ unos\\ (.+?)\\ BPM,\\ (.+)$", "Open the mix {1}, about {2} BPM, {3}", "Abrir el mix "], ["^Agregué\\ (.+?)\\ a\\ la\\ cola\\.$", "I added {1} to the queue.", " a la cola."], ["^Agregué\\ (.+?)\\ a\\ (.+?)\\.$", "I added {1} to {2}.", "Agregué "], ["^Agregué\\ (.+?)\\ canciones\\ a\\ la\\ cola\\.$", "I added {1} songs to the queue.", " canciones a la cola."], ["^Borré\\ (.+?)\\.$", "I deleted {1}.", "Borré "], ["^Buscando\\ vinilos:\\ (.+?)\\ de\\ (.+)$", "Looking for vinyls: {1} of {2}", "Buscando vinilos: "], ["^Con\\ lo\\ que\\ más\\ suena\\ en\\ tu\\ biblioteca:\\ (.+?)\\.$", "With what plays most in your library: {1}.", "Con lo que más suena en tu biblioteca: "], ["^Conectado(.+?)\\.\\ Elegir\\ vinilo\\ muestra\\ también\\ sus\\ ediciones\\ y\\ fotos\\.$", "Connected{1}. Choose vinyl also shows its editions and photos.", ". Elegir vinilo muestra también sus ediciones y fotos."], ["^Copias\\ de\\ (.+)$", "Copies of {1}", "Copias de "], ["^Copié\\ (.+?)\\.\\ Puedes\\ pegarlas\\ en\\ TuneMyMusic\\ o\\ Soundiiz\\.$", "I copied {1}. You can paste them into TuneMyMusic or Soundiiz.", ". Puedes pegarlas en TuneMyMusic o Soundiiz."], ["^Datos\\ de\\ (.+?)\\.$", "Data from {1}.", "Datos de "], ["^En\\ pausa\\ en\\ (.+?)\\ de\\ (.+?)\\ álbumes\\.$", "Paused at {1} of {2} albums.", "En pausa en "], ["^Encontré\\ datos\\ de\\ este\\ álbum\\ en\\ MusicBrainz\\.\\ Marca\\ lo\\ que\\ quieres\\ escribir\\ en\\ (.+?)\\.\\ Solo\\ cambian\\ etiquetas\\ y\\ la\\ portada\\ que\\ va\\ dentro\\ del\\ archivo:\\ no\\ se\\ renombra,\\ mueve\\ ni\\ borra\\ nada\\.$", "I found this album's data on MusicBrainz. Mark what you want to write to {1}. Only the tags and the cover inside the file change: nothing is renamed, moved or deleted.", ". Solo cambian etiquetas y la portada que va dentro del archivo: no se renombra, mueve ni borra nada."], ["^Encontré\\ (.+?)\\ de\\ (.+?)\\ canciones\\ en\\ tu\\ música\\.$", "I found {1} of {2} songs in your music.", " canciones en tu música."], ["^Es\\ la\\ canción\\ (.+?)\\ de\\ (.+?)\\ de\\ (.+?)(.+?)\\.\\ (.+)$", "It's song {1} of {2} from {3}{4}. {5}", "Es la canción "], ["^Estoy\\ midiendo\\ el\\ ritmo\\ de\\ tu\\ música\\ para\\ llenar\\ mejor\\ tus\\ 12\\ mixes:\\ (.+?)\\ de\\ (.+?)\\ canciones\\.\\ Solo\\ escucho,\\ no\\ cambio\\ tus\\ archivos\\.$", "I'm measuring the rhythm of your music to fill your 12 mixes better: {1} of {2} songs. I only listen, I don't change your files.", "Estoy midiendo el ritmo de tu música para llenar mejor tus 12 mixes: "], ["^Groma\\ (.+?)\\ está\\ lista$", "Groma {1} is ready", " está lista"], ["^Groma\\ (.+?)\\ está\\ lista\\ para\\ instalar\\.$", "Groma {1} is ready to install.", " está lista para instalar."], ["^Guardar\\ en\\ (.+)$", "Save to {1}", "Guardar en "], ["^Guardé\\ (.+?)\\.csv\\.\\ Súbelo\\ a\\ TuneMyMusic\\ o\\ Soundiiz\\ para\\ pasarlo\\ a\\ Spotify\\ o\\ YouTube\\ Music\\.$", "I saved {1}.csv. Upload it to TuneMyMusic or Soundiiz to move it to Spotify or YouTube Music.", ".csv. Súbelo a TuneMyMusic o Soundiiz para pasarlo a Spotify o YouTube Music."], ["^Guardé\\ (.+?)\\.m3u8\\.$", "I saved {1}.m3u8.", "Guardé "], ["^La\\ escuchaste\\ (.+?)\\.$", "You played it {1}.", "La escuchaste "], ["^Leo\\ (.+?)\\.\\ Groma\\ solo\\ la\\ lee:\\ no\\ mueve\\ ni\\ borra\\ nada\\.$", "Reading {1}. Groma only reads it: it doesn't move or delete anything.", ". Groma solo la lee: no mueve ni borra nada."], ["^Leyendo\\ el\\ nombre\\ y\\ la\\ foto\\ de\\ (.+?)…$", "Reading the name and photo of {1}…", "Leyendo el nombre y la foto de "], ["^Leyendo\\ la\\ playlist\\ de\\ Deezer:\\ (.+?)\\ de\\ (.+?)…$", "Reading the Deezer playlist: {1} of {2}…", "Leyendo la playlist de Deezer: "], ["^Leyendo\\ los\\ títulos\\ de\\ YouTube:\\ (.+?)\\ de\\ (.+?)…$", "Reading the YouTube titles: {1} of {2}…", "Leyendo los títulos de YouTube: "], ["^Leyendo\\ (.+?)\\ de\\ (.+)$", "Reading {1} of {2}", "Leyendo "], ["^Listo,\\ ya\\ leí\\ (.+?)\\ canciones$", "Done, I read {1} songs", "Listo, ya leí "], ["^Listo:\\ Discogs\\ quedó\\ conectado(.+?)\\.$", "Done: Discogs is connected{1}.", "Listo: Discogs quedó conectado"], ["^Listo:\\ MusicBrainz\\ identificó\\ (.+?)\\ sin\\ etiquetas\\.\\ Se\\ ven\\ en\\ Groma;\\ tus\\ archivos\\ no\\ cambiaron\\.$", "Done: MusicBrainz identified {1} without tags. They show in Groma; your files didn't change.", " sin etiquetas. Se ven en Groma; tus archivos no cambiaron."], ["^Listo:\\ ahora\\ suena\\ la\\ copia\\ en\\ (.+?)\\.$", "Done: now the copy in {1} plays.", "Listo: ahora suena la copia en "], ["^Listo:\\ mandé\\ (.+?)\\ a\\ la\\ papelera\\.$", "Done: I sent {1} to the recycle bin.", " a la papelera."], ["^Listo:\\ revisé\\ (.+?)\\ y\\ los\\ datos\\ ya\\ están\\ guardados\\.\\ Puedes\\ deshacerlo\\ en\\ Ajustes\\ >\\ Datos\\ de\\ internet\\.$", "Done: I checked {1} and the data is saved. You can undo it in Settings > Internet data.", " y los datos ya están guardados. Puedes deshacerlo en Ajustes > Datos de internet."], ["^Listo:\\ revisé\\ (.+?)\\.\\ (.+?)\\ vinilo\\ de\\ color\\.\\ El\\ resumen\\ está\\ en\\ Ajustes\\ >\\ Datos\\ de\\ internet\\.$", "Done: I checked {1}. {2} color vinyl. The summary is in Settings > Internet data.", " vinilo de color. El resumen está en Ajustes > Datos de internet."], ["^Listo:\\ (.+?)\\.\\ Leí\\ (.+?)\\ nuevas\\ o\\ cambiadas\\.$", "Done: {1}. I read {2} new or changed.", " nuevas o cambiadas."], ["^Lo\\ mejor\\ de\\ (.+)$", "The best of {1}", "Lo mejor de "], ["^Los\\ identificó\\ MusicBrainz\\ por\\ el\\ nombre\\ del\\ archivo\\.\\ Por\\ ejemplo:\\ \"(.+?)\"\\ →\\ (.+?),\\ de\\ (.+?)(.+?)\\.$", "MusicBrainz identified them by the file name. For example: \"{1}\" → {2}, by {3}{4}.", "Los identificó MusicBrainz por el nombre del archivo. Por ejemplo: \""], ["^Los\\ (.+)$", "The {1}", "Los "], ["^Mandar\\ a\\ la\\ papelera\\ la\\ copia\\ en\\ (.+)$", "Send the copy in {1} to the recycle bin", "Mandar a la papelera la copia en "], ["^Mandar\\ (.+?)\\ a\\ la\\ papelera\\ \\((.+?)\\)$", "Send {1} to the recycle bin ({2})", " a la papelera ("], ["^Mezcla\\ de\\ Groma\\ que\\ empezó\\ con\\ (.+?),\\ de\\ (.+?)\\.$", "Groma mix that started with {1}, by {2}.", "Mezcla de Groma que empezó con "], ["^Mix\\ por\\ ritmo,\\ de\\ (.+?)\\ a\\ (.+?)\\ BPM$", "Rhythm mix, from {1} to {2} BPM", "Mix por ritmo, de "], ["^MusicBrainz\\ está\\ ocupado;\\ vuelvo\\ a\\ intentar\\ en\\ (.+?)\\ s\\.\\ Voy\\ en\\ (.+?)\\ de\\ (.+?)\\ álbumes(.+?)\\.$", "MusicBrainz is busy; I'll try again in {1} s. I'm at {2} of {3} albums{4}.", "MusicBrainz está ocupado; vuelvo a intentar en "], ["^MusicBrainz\\ ocupado,\\ reintento\\ en\\ (.+?)\\ s$", "MusicBrainz busy, retrying in {1} s", "MusicBrainz ocupado, reintento en "], ["^Más\\ de\\ (.+)$", "More by {1}", "Más de "], ["^Ningún\\ archivo\\ se\\ pudo\\ guardar\\.\\ Todos\\ quedaron\\ como\\ estaban:$", "No file could be saved. They all stayed as they were:", "Ningún archivo se pudo guardar. Todos quedaron como estaban:"], ["^No\\ encontré\\ ninguna\\ de\\ las\\ (.+?)\\ canciones\\ en\\ tu\\ música\\.$", "I didn't find any of the {1} songs in your music.", "No encontré ninguna de las "], ["^No\\ las\\ tienes\\ \\((.+?)\\)$", "You don't have them ({1})", "No las tienes ("], ["^No\\ pude\\ abrir\\ esa\\ canción:\\ (.+?)\\ \\(código\\ (.+?)\\)\\.$", "I couldn't open that song: {1} (code {2}).", "No pude abrir esa canción: "], ["^No\\ pude\\ abrir\\ (.+?):\\ (.+?)\\ \\(código\\ (.+?)\\)\\.\\ Paso\\ a\\ la\\ siguiente\\.$", "I couldn't open {1}: {2} (code {3}). Moving to the next one.", "). Paso a la siguiente."], ["^No\\ pude\\ (.+?)(.+?):\\ (.+?)(.+?)\\ \\(readyState\\ (.+?),\\ networkState\\ (.+?)\\)\\.$", "I couldn't {1}{2}: {3}{4} (readyState {5}, networkState {6}).", ", networkState "], ["^Nota\\ de\\ la\\ edición:\\ (.+)$", "Edition note: {1}", "Nota de la edición: "], ["^Por\\ el\\ sonido,\\ (.+?)%\\ seguro\\.$", "By the sound, {1}% sure.", "Por el sonido, "], ["^Quitar\\ de\\ (.+)$", "Remove from {1}", "Quitar de "], ["^Quitar\\ (.+?)\\ de\\ Groma$", "Remove {1} from Groma", " de Groma"], ["^Quitar\\ (.+?)\\ de\\ la\\ cola$", "Remove {1} from the queue", " de la cola"], ["^Quitar\\ (.+?)\\ de\\ (.+)$", "Remove {1} from {2}", "Quitar "], ["^Quité\\ (.+?)\\ de\\ la\\ cola\\.\\ (.+?)\\ sigue\\ sonando\\.$", "I removed {1} from the queue. {2} keeps playing.", " sigue sonando."], ["^Revisa\\ tus\\ (.+?)\\ álbumes\\ de\\ una\\ vez,\\ empezando\\ por\\ los\\ que\\ más\\ escuchas\\.\\ MusicBrainz\\ pide\\ ir\\ despacio,\\ así\\ que\\ tarda\\ unos\\ (.+?)\\ min;\\ puedes\\ pausarla\\ y\\ sigue\\ sola\\ si\\ cierras\\ Groma\\.$", "Check your {1} albums at once, starting with the ones you play the most. MusicBrainz asks to go slowly, so it takes about {2} min; you can pause it and it keeps going on its own if you close Groma.", " álbumes de una vez, empezando por los que más escuchas. MusicBrainz pide ir despacio, así que tarda unos "], ["^Revisando\\ (.+?)\\ de\\ (.+?)\\ álbumes(.+?)\\.\\ Quedan\\ unos\\ (.+?)\\ min\\.$", "Checking {1} of {2} albums{3}. About {4} min left.", ". Quedan unos "], ["^Revisando\\ (.+?)\\ de\\ (.+?)\\.\\ Encontré\\ (.+?)\\.$", "Checking {1} of {2}. I found {3}.", ". Encontré "], ["^Revisé\\ (.+?):\\ (.+?)\\ con\\ vinilo\\ de\\ color,\\ (.+?)\\ con\\ vinilo\\ negro,\\ (.+?)\\ sin\\ edición\\ en\\ vinilo,\\ (.+?)\\ que\\ no\\ encontré\\ y\\ (.+?)\\ que\\ fallaron\\.\\ (.+?)\\ tienen\\ foto\\ real\\ del\\ disco\\.\\ Lo\\ que\\ elegiste\\ a\\ mano\\ no\\ lo\\ toqué\\.$", "I checked {1}: {2} with color vinyl, {3} with black vinyl, {4} without a vinyl edition, {5} I didn't find and {6} that failed. {7} have a real disc photo. I didn't touch what you chose by hand.", " tienen foto real del disco. Lo que elegiste a mano no lo toqué."], ["^Salió\\ (.+)$", "Released {1}", "Salió "], ["^Suena\\ (.+?):\\ (.+?)\\ de\\ (.+?),\\ unos\\ (.+?)\\ BPM\\.$", "Playing {1}: {2} of {3}, about {4} BPM.", ", unos "], ["^Tienes\\ la\\ versión\\ más\\ nueva,\\ la\\ (.+?)\\.$", "You have the newest version, {1}.", "Tienes la versión más nueva, la "], ["^Tienes\\ la\\ (.+?)\\.\\ Groma\\ la\\ descarga,\\ revisa\\ su\\ firma,\\ la\\ instala\\ y\\ se\\ vuelve\\ a\\ abrir\\.\\ Tu\\ biblioteca\\ y\\ tus\\ ajustes\\ se\\ quedan\\ como\\ están\\.$", "You have {1}. Groma downloads it, checks its signature, installs it and opens again. Your library and settings stay as they are.", ". Groma la descarga, revisa su firma, la instala y se vuelve a abrir. Tu biblioteca y tus ajustes se quedan como están."], ["^Traída\\ de\\ (.+?):\\ (.+?)\\ de\\ (.+?)\\ canciones\\ están\\ en\\ tu\\ música\\.$", "Imported from {1}: {2} of {3} songs are in your music.", " canciones están en tu música."], ["^Tu\\ biblioteca\\ está\\ al\\ día:\\ (.+?)\\.$", "Your library is up to date: {1}.", "Tu biblioteca está al día: "], ["^Van\\ a\\ la\\ Papelera\\ de\\ reciclaje\\ de\\ Windows\\ \\((.+?)\\);\\ si\\ te\\ arrepientes,\\ las\\ recuperas\\ desde\\ ahí\\.\\ La\\ copia\\ que\\ suena\\ de\\ cada\\ canción\\ se\\ queda\\ donde\\ está\\.$", "They go to the Windows Recycle Bin ({1}); if you change your mind, you can get them back from there. The copy that plays of each song stays where it is.", "); si te arrepientes, las recuperas desde ahí. La copia que suena de cada canción se queda donde está."], ["^Ver\\ y\\ guardar\\ \\((.+?)\\)$", "See and save ({1})", "Ver y guardar ("], ["^Versión\\ (.+?)\\.\\ Hecha\\ por\\ Renas,\\ gratis\\ y\\ sin\\ cuentas:\\ tu\\ música\\ se\\ queda\\ en\\ tu\\ computadora\\.$", "Version {1}. Made by Renas, free and without accounts: your music stays on your computer.", ". Hecha por Renas, gratis y sin cuentas: tu música se queda en tu computadora."], ["^Vinilo\\ de\\ la\\ edición(.+?)(.+)$", "Edition vinyl{1}{2}", "Vinilo de la edición"], ["^Vuelvo\\ a\\ poner\\ las\\ etiquetas\\ y\\ la\\ portada\\ que\\ tenían\\ (.+?)\\ antes\\.$", "I'll put back the tags and cover {1} had before.", "Vuelvo a poner las etiquetas y la portada que tenían "], ["^Y\\ (.+?)\\ más\\.$", "And {1} more.", " más."], ["^Ya\\ estaban\\ en\\ (.+?)\\.$", "They were already in {1}.", "Ya estaban en "], ["^hace\\ (.+?)\\ días$", "{1} days ago", "hace "], ["^sin\\ pérdida(.+?)(.+)$", "lossless{1}{2}", "sin pérdida"], ["^y\\ (.+?)\\ más$", "and {1} more", " más"], ["^(.+?)\\ Hasta\\ ahora:\\ (.+?)\\ de\\ color,\\ (.+?)\\ negros,\\ (.+?)\\ con\\ foto\\ real\\ del\\ disco\\.$", "{1} So far: {2} in color, {3} black, {4} with a real disc photo.", " con foto real del disco."], ["^(.+?)\\ canciones\\ suenan\\ después\\.$", "{1} songs play next.", " canciones suenan después."], ["^(.+?)\\ de\\ (.+?)\\ canciones$", "{1} of {2} songs", " canciones"], ["^(.+?)\\ en\\ Groma,\\ de\\ la\\ más\\ nueva\\ a\\ la\\ más\\ vieja\\.$", "{1} in Groma, from newest to oldest.", " en Groma, de la más nueva a la más vieja."], ["^(.+?)\\ más\\ de\\ una\\ copia\\.\\ Suena\\ la\\ de\\ mejor\\ calidad\\ y\\ Groma\\ la\\ muestra\\ una\\ sola\\ vez\\.\\ Las\\ otras\\ ocupan\\ (.+?)\\.$", "{1} more than one copy. The best quality one plays and Groma shows it only once. The others take up {2}.", " más de una copia. Suena la de mejor calidad y Groma la muestra una sola vez. Las otras ocupan "], ["^(.+?)\\ no\\ avanza\\.\\ Paso\\ a\\ la\\ siguiente\\.$", "{1} isn't moving. Moving to the next one.", " no avanza. Paso a la siguiente."], ["^(.+?)\\ no\\ deja\\ leer\\ las\\ canciones\\ con\\ el\\ enlace\\.\\ Descarga\\ el\\ CSV\\ de\\ esta\\ playlist\\ \\(con\\ Exportify,\\ Google\\ Takeout,\\ TuneMyMusic\\ o\\ Soundiiz\\)\\ y\\ elígelo\\ con\\ \"Elegir\\ archivo…\"\\.\\ El\\ nombre\\ y\\ la\\ foto\\ ya\\ los\\ tengo\\.$", "{1} doesn't let me read the songs from the link. Download this playlist's CSV (with Exportify, Google Takeout, TuneMyMusic or Soundiiz) and choose it with \"Choose file…\". I already have the name and photo.", " no deja leer las canciones con el enlace. Descarga el CSV de esta playlist (con Exportify, Google Takeout, TuneMyMusic o Soundiiz) y elígelo con \"Elegir archivo…\". El nombre y la foto ya los tengo."], ["^(.+?)\\ quedó\\ fija\\ arriba\\ en\\ el\\ menú\\.$", "{1} is pinned to the top of the menu.", " quedó fija arriba en el menú."], ["^(.+?)\\ sin\\ etiquetas\\ se\\ pueden\\ buscar(.+?)\\.$", "{1} without tags can be looked up{2}.", " sin etiquetas se pueden buscar"], ["^(.+?)\\ suena\\ después\\.$", "{1} plays next.", " suena después."], ["^(.+?)\\ y\\ (.+?)\\ en\\ tu\\ biblioteca\\.$", "{1} and {2} in your library.", " en tu biblioteca."], ["^(.+?)\\ y\\ (.+?)\\ más$", "{1} and {2} more", " más"], ["^(.+?)\\ ya\\ no\\ está\\ fija\\.$", "{1} isn't pinned anymore.", " ya no está fija."], ["^(.+?),\\ (.+?)\\ en\\ tu\\ biblioteca$", "{1}, {2} in your library", " en tu biblioteca"], ["^(.+?),\\ (.+?)\\ y\\ (.+?)\\ en\\ tu\\ biblioteca\\.$", "{1}, {2} and {3} in your library.", " en tu biblioteca."], ["^(.+?):\\ espero\\ (.+?)\\ s\\ y\\ vuelvo\\ a\\ intentar$", "{1}: I'll wait {2} s and try again", " s y vuelvo a intentar"], ["^(.+?)(.+?)\\ Lo\\ que\\ encuentra\\ se\\ ve\\ en\\ Groma\\.\\ Para\\ escribirlo\\ en\\ tus\\ archivos,\\ toca\\ Ver\\ y\\ guardar\\.$", "{1}{2} What it finds shows in Groma. To write it to your files, tap See and save.", " Lo que encuentra se ve en Groma. Para escribirlo en tus archivos, toca Ver y guardar."], ["^¿Borrar\\ (.+?)\\?$", "Delete {1}?", "¿Borrar "], ["^¿Mandar\\ (.+?)\\ a\\ la\\ papelera\\?$", "Send {1} to the recycle bin?", " a la papelera?"], ["^Portada:\\ (.+)$", "Cover: {1}", "Portada: "], ["^Reproducir\\ (.+)$", "Play {1}", "Reproducir "], ["^(.+?):\\ de\\ (.+)$", "{1}: from {2}", ": de "], ["^respondió\\ bien,\\ (.+)$", "answered fine, {1}", "respondió bien, "], ["^Groma:\\ qué\\ tan\\ parecido$", "Groma: how similar", "Groma: qué tan parecido"]].map(([r, en, key]) => ({ r: new RegExp(r), en, key }));
+  const D = new Map(Object.entries({"(CC0). Textos de": "(CC0). Text from", ", con portada de la edición": ", with the edition's cover", ", sin enlace a Discogs": ", without a Discogs link", ", ya deshecho": ", already undone", ". Letras de": ". Lyrics from", ". No pude dejarlo como estaba; puedes deshacerlo en Ajustes > Datos de internet": ". I couldn't leave it as it was; you can undo it in Settings > Internet data", "A continuación": "Up next", "A la izquierda mezcla géneros vecinos, a la derecha se queda en el mismo.": "Left mixes in nearby genres, right stays in the same one.", "A la izquierda, más por el lado izquierdo.": "Left, more from the left side.", "Abre AcoustID e inicia sesión (con tu cuenta de MusicBrainz o de Google).": "Open AcoustID and sign in (with your MusicBrainz or Google account).", "Abre la página de desarrolladores de Discogs e inicia sesión con tu cuenta.": "Open the Discogs developers page and sign in with your account.", "Abrir Groma": "Open Groma", "Abrir Sonando": "Open Now playing", "Abrir Sonando en grande": "Open Now Playing full size", "Abrir en carpeta": "Open in folder", "Abrir o cerrar la letra": "Open or close the lyrics", "Acerca de": "About", "Acerca de Groma": "About Groma", "Adelante (Alt + flecha derecha)": "Forward (Alt + right arrow)", "Agrega la carpeta donde guardas tus canciones. Groma solo la lee: nunca mueve ni borra tus archivos.": "Add the folder where you keep your songs. Groma only reads it: it never moves or deletes your files.", "Agregar a la cola": "Add to queue", "Ahora en el archivo": "Now in the file", "Ajustes": "Settings", "Al pausar, la música baja de velocidad con el vinilo hasta quedarse quieta. Al dar play, arranca desde abajo hasta sonar normal.": "When you pause, the music slows down with the vinyl until it stops. When you press play, it starts from low speed up to normal.", "Aleatorio": "Shuffle", "Algunos archivos no se guardaron": "Some files weren't saved", "Anterior": "Previous", "Antes de escribir, Groma guarda una copia de las etiquetas de ahora en sus datos. Puedes deshacerlo en Ajustes > Datos de internet.": "Before writing, Groma keeps a copy of the current tags in its data. You can undo it in Settings > Internet data.", "Apagados. Groma no se conecta a ningún sitio.": "Off. Groma doesn't connect to any site.", "Apágalo y Groma no se conecta a ningún sitio.": "Turn it off and Groma doesn't connect to any site.", "Archivo y etiquetas, luego LRCLIB": "File and tags, then LRCLIB", "Arrastra canciones o álbumes a esta playlist en el menú, o usa “Agregar a playlist” con clic derecho.": "Drag songs or albums onto this playlist in the menu, or use “Add to playlist” with a right click.", "Arrastra una canción sobre otra para cambiar el orden.": "Drag a song over another to change the order.", "Arreglos de": "Fixes from", "Artista del álbum": "Album artist", "Artista y título, o un enlace de MusicBrainz": "Artist and title, or a MusicBrainz link", "Artistas": "Artists", "Atajos de teclado": "Keyboard shortcuts", "Automático": "Automatic", "Avance de la canción": "Song progress", "Año": "Year", "Aún no escuchas nada en Groma. Lo que escuches aparecerá aquí.": "You haven't listened to anything in Groma yet. What you play will show up here.", "Aún no hay carpetas.": "No folders yet.", "Aún no tienes favoritas. Toca la estrella de una canción para agregarla.": "You don't have favorites yet. Tap a song's star to add it.", "Aún sin escuchar entera": "Not played all the way yet", "Balance izquierda y derecha": "Left and right balance", "Biblioteca": "Library", "Biografías": "Biographies", "Borra las fotos, biografías y letras guardadas. Se vuelven a buscar cuando hagan falta.": "Deletes the saved photos, biographies and lyrics. They're fetched again when needed.", "Borrar lo que Groma recuerda": "Delete what Groma remembers", "Borré el historial.": "I deleted the history.", "Botones y textos más grandes": "Bigger buttons and text", "Brote de neón": "Neon sprout", "Brote húmedo": "Damp sprout", "Buenos días": "Good morning", "Buscando en tu música…": "Searching your music…", "Buscando la foto del disco…": "Looking for the disc photo…", "Buscando la letra…": "Looking for the lyrics…", "Buscando las ediciones en MusicBrainz…": "Looking for editions on MusicBrainz…", "Buscando las ediciones…": "Looking for editions…", "Buscando los datos de este álbum en MusicBrainz…": "Looking for this album's data on MusicBrainz…", "Buscando una versión nueva…": "Looking for a new version…", "Buscar": "Search", "Buscar (Ctrl K)": "Search (Ctrl K)", "Buscar a mano en MusicBrainz": "Search MusicBrainz by hand", "Buscar canciones, artistas o álbumes": "Search songs, artists or albums", "Buscar datos en internet": "Look up data online", "Buscar de nuevo": "Search again", "Buscar el vinilo de todos los álbumes": "Find the vinyl for every album", "Buscar en mi música": "Search my music", "Buscar en toda la biblioteca": "Search the whole library", "Buscar sola en la música nueva": "Search new music automatically", "Buscar todo de nuevo": "Search everything again", "Búsqueda en pausa": "Search paused", "Búsqueda terminada": "Search finished", "Cada cuánto": "How often", "Cambia el cristal por cápsulas negras lisas, sin gravedad ni difuminado. Para equipos lentos o si algo se ve mal.": "Swaps the glass for plain black capsules, with no gravity or blur. For slow computers or if something looks wrong.", "Cambiar la foto": "Change the photo", "Cambios en tus archivos": "Changes to your files", "Canciones": "Songs", "Canciones al azar": "Random songs", "Canciones sin etiquetas": "Songs without tags", "Carpeta de red": "Network folder", "Carpetas": "Folders", "Cerrar": "Close", "Cerrar el mini": "Close the mini player", "Cerrar el panel": "Close the panel", "Clave de AcoustID": "AcoustID key", "Clave personal de Discogs": "Personal Discogs key", "Cola": "Queue", "Color de la portada detrás": "Cover color behind", "Color del disco": "Disc color", "Color del vinilo de Discogs.": "Vinyl color from Discogs.", "Color real del vinilo": "Real vinyl color", "Colores del álbum en la interfaz": "Album colors in the interface", "Compacto": "Compact", "Con": "With", "Conectado. Las canciones cuyo nombre de archivo no dice nada se reconocen por cómo suenan.": "Connected. Songs whose file name says nothing are recognized by how they sound.", "Contar lo que escuchas": "Count what you play", "Control de volumen": "Volume control", "Copia la \"API key\" de la aplicación y pégala aquí. Groma la prueba antes de guardarla.": "Copy the application's \"API key\" and paste it here. Groma tests it before saving it.", "Copiar la lista": "Copy the list", "Crea una aplicación: de nombre pon Groma y de versión el número de Groma. La página web es opcional.": "Create an application: name it Groma and use Groma's version number. The website is optional.", "Cristal más opaco": "More opaque glass", "Cristal que dobla la luz": "Glass that bends light", "Créditos": "Credits", "Cuadrícula": "Grid", "Cuando acaba un disco o una playlist, continúa con Groma.": "When an album or playlist ends, continue with Groma.", "Cuando agregas música, Groma busca en segundo plano el vinilo de los álbumes nuevos. No toca tus archivos.": "When you add music, Groma looks for the vinyl of new albums in the background. It doesn't touch your files.", "Cuando se acaba la cola, sigue con canciones del mismo género.": "When the queue ends, keep going with songs from the same genre.", "Cuántas portadas en alta calidad guarda Groma mientras está abierta.": "How many high quality covers Groma keeps while it's open.", "Cuánto curvan la luz el reproductor y los botones.": "How much the player and buttons bend the light.", "Código de la edición en vinilo": "Vinyl edition code", "Código del álbum": "Album code", "Cómo ver las canciones": "How to show songs", "Datos de": "Data from", "Datos de MusicBrainz.": "Data from MusicBrainz.", "Datos de internet": "Internet data", "De LRCLIB, solo si la canción no trae su letra en un archivo .lrc o en sus etiquetas.": "From LRCLIB, only if the song doesn't have its lyrics in an .lrc file or in its tags.", "De MusicBrainz y, si lo conectas, de Discogs: de qué color salió el disco y la foto real del disco. Si no lo encuentra, se queda negro.": "From MusicBrainz and, if you connect it, Discogs: what color the disc came out in and a real photo of it. If it isn't found, it stays black.", "De MusicBrainz: quién la compuso, quién escribió la letra, quién más toca y cuándo salió por primera vez. Se ve en Sonando.": "From MusicBrainz: who wrote it, who wrote the lyrics, who else plays and when it first came out. Shown in Now playing.", "De MusicBrainz: tipo de álbum, fecha de salida, sello, géneros, país y desde cuándo toca el artista.": "From MusicBrainz: album type, release date, label, genres, country and since when the artist has been playing.", "De Wikimedia Commons, con licencia libre.": "From Wikimedia Commons, with a free license.", "De Wikipedia: el texto del artista y del álbum, con su enlace para leer más.": "From Wikipedia: the artist and album text, with its link to read more.", "De dónde sacar la letra": "Where to get lyrics", "De qué va esta playlist (opcional)": "What this playlist is about (optional)", "Deja fuera notas de voz y tonos.": "Leaves out voice notes and ringtones.", "Dejar de fijar": "Unpin", "Describir portadas al lector de pantalla": "Describe covers to the screen reader", "Descripción": "Description", "Después": "Next", "Disco que gira": "Spinning disc", "Discogs sin conectar": "Discogs not connected", "Duración": "Length", "Duración del fundido": "Fade length", "Ediciones en vinilo": "Vinyl editions", "Edición": "Edition", "El color de la portada se derrama detrás de cada página.": "The cover color spills behind every page.", "El código de Groma está en GitHub": "Groma's code is on GitHub", "El de Windows": "Windows's", "El disco frena y arranca": "The disc slows down and starts up", "El disco gira al frente y la portada queda detrás, como su funda. También está en Más opciones dentro de Sonando.": "The disc spins in front and the cover sits behind, like its sleeve. It's also in More options inside Now playing.", "El disco gira detrás de la portada mientras suena.": "The disc spins behind the cover while it plays.", "El que anota la edición": "The one that notes the edition", "El resto de las etiquetas ya coincide.": "The rest of the tags already match.", "El ritmo del baile. House, disco y todo lo que pide moverse.": "Dance rhythm. House, disco and everything that makes you move.", "Elige el archivo de la playlist": "Choose the playlist file", "Elige una canción para empezar": "Choose a song to start", "Elige una carpeta de música": "Choose a music folder", "En Automático, Groma lo apaga si tu equipo no alcanza a dibujarlo fluido, y deja el cristal difuminado normal. Se aplica al volver a abrir Groma.": "On Automatic, Groma turns it off if your computer can't draw it smoothly, and keeps the normal blurred glass. It applies the next time you open Groma.", "En la lista, la canción que suena lleva una gota de metal líquido que se eriza con el bajo.": "In the list, the song that's playing has a liquid metal drop that bristles with the bass.", "En tu biblioteca": "In your library", "Encendidos. Eliges qué se busca y dónde en Datos de internet.": "On. You choose what's looked up and where in Internet data.", "Enlace o lista de canciones": "Link or song list", "Esa playlist es privada en Deezer. Hazla pública un momento y vuelve a intentarlo.": "That playlist is private on Deezer. Make it public for a moment and try again.", "Ese archivo no es una imagen que Groma pueda abrir.": "That file isn't an image Groma can open.", "Ese es un enlace corto de Deezer. Ábrelo en el navegador y copia el enlace completo, el que dice /playlist/ y un número.": "That's a short Deezer link. Open it in the browser and copy the full link, the one with /playlist/ and a number.", "Espacio para pausar, Ctrl y flechas para cambiar de canción, Ctrl K para buscar, Alt y flechas para volver.": "Space to pause, Ctrl and arrows to change songs, Ctrl K to search, Alt and arrows to go back.", "Español": "Español", "Esta canción no trae letra.": "This song has no lyrics.", "Esta letra no trae tiempos, así que avanza a un ritmo aproximado.": "These lyrics have no timings, so they move at an approximate pace.", "Esta playlist está vacía.": "This playlist is empty.", "Estas son las ediciones en vinilo que MusicBrainz tiene de este álbum. Elige la tuya. Si MusicBrainz no anotó el color, puedes elegirlo tú. Con Discogs conectado (Ajustes > Datos de internet) aparecen muchas más, con fotos.": "These are the vinyl editions MusicBrainz has for this album. Choose yours. If MusicBrainz didn't note the color, you can choose it. With Discogs connected (Settings > Internet data) many more show up, with photos.", "Estas son las ediciones en vinilo que tienen MusicBrainz y Discogs. Elige la tuya. Si no anotaron el color, puedes elegirlo tú.": "These are the vinyl editions MusicBrainz and Discogs have. Choose yours. If they didn't note the color, you can choose it.", "Esto ya no está en tu biblioteca": "This isn't in your library anymore", "Estos tienen varias ediciones de color. Puedes revisar cuál quieres en Elegir vinilo:": "These have several color editions. You can check which one you want in Choose vinyl:", "Evita cambios bruscos de luz al cambiar de canción o de página.": "Avoids sudden light changes when you change songs or pages.", "Exportar la playlist como CSV": "Export the playlist as CSV", "Exportar la playlist como M3U8": "Export the playlist as M3U8", "Favoritas que no escuchas hace rato": "Favorites you haven't played in a while", "Fijar arriba en el menú": "Pin to the top of the menu", "Fijar arriba en el menú de la izquierda": "Pin to the top of the left menu", "Foto del disco": "Disc photo", "Foto real del disco: no hay fotos de esta edición": "Real disc photo: there are no photos of this edition", "Foto real del disco: no hay una clara": "Real disc photo: there isn't a clear one", "Foto real del disco: sí": "Real disc photo: yes", "Fotos de artistas": "Artist photos", "Fuerte y rápido. Rock, metal y electrónica con empuje.": "Loud and fast. Rock, metal and electronic with drive.", "Gota de neodimio": "Neodymium drop", "Groma": "Groma", "Groma apagado: la música se detiene al terminar la cola.": "Groma off: the music stops when the queue ends.", "Groma armó una mezcla de este género con canciones de muchos de tus artistas.": "Groma made a mix of this genre with songs from many of your artists.", "Groma borra tu clave de Windows y deja de consultar Discogs. Lo que ya encontró sigue guardado.": "Groma deletes your key from Windows and stops checking Discogs. What it already found stays saved.", "Groma borra tu clave de Windows y deja de reconocer canciones por el sonido. Lo que ya identificó sigue guardado.": "Groma deletes your key from Windows and stops recognizing songs by sound. What it already identified stays saved.", "Groma deja de leerla. Tus archivos no se tocan.": "Groma stops reading it. Your files aren't touched.", "Groma elige la siguiente del mismo género.": "Groma picks the next one from the same genre.", "Groma escucha unos segundos de cada canción sin BPM en sus etiquetas, de a una y sin apuro. Solo lee tus archivos.": "Groma listens to a few seconds of each song with no BPM in its tags, one at a time and without hurry. It only reads your files.", "Groma mini": "Groma mini", "Groma muestra la canción una sola vez y suena la copia de mejor calidad, o la que elijas con Usar esta. Las copias que marques van a la Papelera de reciclaje, no se borran del todo.": "Groma shows the song only once and plays the best quality copy, or the one you choose with Use this one. The copies you mark go to the Recycle Bin, they aren't deleted for good.", "Groma no tiene cuentas ni sube tu música. Lo que recuerda se queda en esta computadora.": "Groma has no accounts and doesn't upload your music. What it remembers stays on this computer.", "Groma revisa al abrir si hay una versión nueva y te pregunta antes de instalarla.": "When it opens, Groma checks for a new version and asks you before installing it.", "Groma solo envía el nombre del artista, del álbum o de la canción. Lo que encuentra se guarda en esta computadora. Tus archivos de música solo cambian cuando tú lo confirmas.": "Groma only sends the name of the artist, album or song. What it finds is saved on this computer. Your music files only change when you confirm it.", "Groma solo lee estas carpetas. Solo cambia un archivo, o lo manda a la papelera, cuando tú lo confirmas.": "Groma only reads these folders. It only changes a file, or sends it to the recycle bin, when you confirm it.", "Groma todavía no escribe nada en tus archivos. Solo lo hace cuando tú lo confirmas desde un álbum.": "Groma doesn't write anything to your files yet. It only does it when you confirm it from an album.", "Groma vuelve a mostrar esas canciones como vienen en tus archivos. Tus archivos no cambian.": "Groma shows those songs again as they are in your files. Your files don't change.", "Groma: seguir con el mismo género": "Groma: keep going with the same genre", "Guardando en tus archivos…": "Saving to your files…", "Guardar en tus archivos": "Save to your files", "Guardar la foto del disco (aparte de la portada)": "Save the disc photo (apart from the cover)", "Guardar la mezcla como playlist": "Save the mix as a playlist", "Guardarla y fijarla a la izquierda": "Save it and pin it on the left", "Género": "Genre", "Géneros": "Genres", "Hepática húmeda": "Damp liverwort", "Idioma de Wikipedia": "Wikipedia language", "Ignorar audios de menos de 30 segundos": "Ignore audio shorter than 30 seconds", "Información": "Info", "Información de cada canción": "Info for each song", "Información de la canción": "Song info", "Inglés": "English", "Inicio": "Home", "Intensidad de la gravedad": "Gravity strength", "Ir a la carpeta": "Go to the folder", "Ir al artista": "Go to the artist", "Ir al inicio": "Go home", "Ir al álbum": "Go to the album", "Jala hacia arriba o toca para ver la letra": "Pull up or tap to see the lyrics", "Junta los dos canales, útil si oyes con un solo oído.": "Combines both channels, useful if you listen with one ear.", "LRCLIB, con tiempos": "LRCLIB, with timings", "LRCLIB, con tiempos (búsqueda)": "LRCLIB, with timings (search)", "LRCLIB, sin tiempos": "LRCLIB, without timings", "La clave se guarda en el Administrador de credenciales de Windows, no en archivos de Groma, y solo se envía a AcoustID. Para reconocer una canción, Groma lee su sonido (no lo cambia) y manda a AcoustID una huella de los primeros dos minutos, no el audio.": "The key is kept in the Windows Credential Manager, not in Groma's files, and is only sent to AcoustID. To recognize a song, Groma reads its sound (without changing it) and sends AcoustID a fingerprint of the first two minutes, not the audio.", "La clave se guarda en el Administrador de credenciales de Windows, no en archivos de Groma, y solo se envía a Discogs. No es tu contraseña: si generas otra en Discogs, esta deja de servir. Puedes desconectarla cuando quieras.": "The key is kept in the Windows Credential Manager, not in Groma's files, and is only sent to Discogs. It isn't your password: if you make another one on Discogs, this one stops working. You can disconnect it whenever you want.", "La cola está vacía. Reproduce un álbum, una playlist o una canción.": "The queue is empty. Play an album, a playlist or a song.", "La cola vuelve a empezar.": "The queue starts over.", "La cola ya estaba vacía.": "The queue was already empty.", "La pantalla grande que se abre desde la cápsula del reproductor.": "The big screen that opens from the player capsule.", "La portada del reproductor gira mientras suena.": "The player cover spins while it plays.", "La primera edición de color que encuentre; si no hay, el disco negro.": "The first color edition it finds; if there isn't one, the black disc.", "Las actualizaciones funcionan en la app instalada.": "Updates work in the installed app.", "Las etiquetas ya coinciden con MusicBrainz.": "The tags already match MusicBrainz.", "Las últimas que marcaste": "The last ones you marked", "Lee el título y el artista de cada portada.": "Reads the title and artist of each cover.", "Leer más en Wikipedia": "Read more on Wikipedia", "Lento pero con pulso. Para leer, cocinar o una tarde sin apuro.": "Slow but with a pulse. For reading, cooking or an unhurried afternoon.", "Letra": "Lyrics", "Letra de": "Lyrics from", "Letra sobre la cápsula": "Lyrics over the capsule", "Letras grandes en Sonando": "Big lyrics in Now playing", "Leyendo la playlist de Deezer…": "Reading the Deezer playlist…", "Limpiar": "Clear", "Limpiar la cola": "Clear the queue", "Liquen y musgo": "Lichen and moss", "Listo, lo vuelvo a buscar cuando haga falta.": "Done, I'll look for it again when needed.", "Listo, los olvidé.": "Done, I forgot them.", "Lo más escuchado": "Most played", "Lo más lento de tu biblioteca. Canciones suaves y quietas, para bajar el ritmo o dormir.": "The slowest in your library. Soft, still songs, to slow down or sleep.", "Lo más rápido de tu música. Punk, drum and bass y todo lo que corre.": "The fastest in your music. Punk, drum and bass and everything that runs.", "Lo que más escuchas": "What you play the most", "Lo que suena": "What's playing", "Lo que ya encontró queda guardado. Puedes empezar otra cuando quieras.": "What it already found stays saved. You can start another whenever you want.", "Lo que ya encontró se usa sin conectarse hasta que pase este tiempo.": "What it already found is used without connecting until this time passes.", "Los archivos M4A no tienen lugar para la foto del disco: en esos solo se guardan los códigos.": "M4A files have no place for the disc photo: only the codes are saved in those.", "Luego lo cambias con los botones de abajo en Sonando.": "You can change it later with the buttons at the bottom of Now playing.", "Mandar a la papelera": "Send to the recycle bin", "Marca las que quieres guardar en tus archivos. Solo cambian el título, el artista, el álbum y el año: no se renombra, mueve ni borra nada. Antes de escribir, Groma guarda una copia para que puedas deshacerlo.": "Mark the ones you want to save to your files. Only the title, artist, album and year change: nothing is renamed, moved or deleted. Before writing, Groma keeps a copy so you can undo it.", "Maximizar": "Maximize", "Medio tiempo. Música para trabajar sin que te saque de lo que haces.": "Mid tempo. Music to work to without pulling you out of what you're doing.", "Medir el ritmo para los mixes": "Measure the rhythm for the mixes", "Menú": "Menu", "Mini reproductor fijo, siempre encima": "Fixed mini player, always on top", "Minimizar": "Minimize", "Modo compacto": "Compact mode", "Modo normal": "Normal mode", "Modo vinilo": "Vinyl mode", "Mostrar el vinilo": "Show the vinyl", "Mostrar la cola": "Show the queue", "Mostrar la letra": "Show the lyrics", "Mostrar u ocultar la cola": "Show or hide the queue", "Muestra la letra con texto grande cuando la tenga.": "Shows the lyrics in big text when it has them.", "Muro de musgo": "Moss wall", "Musgo de turbera": "Peat moss", "Musgo y micelio": "Moss and mycelium", "MusicBrainz está ocupado y pidió esperar. Sigo intentando…": "MusicBrainz is busy and asked to wait. I'll keep trying…", "MusicBrainz no respondió. Prueba otra vez en unos minutos.": "MusicBrainz didn't answer. Try again in a few minutes.", "MusicBrainz no tiene ediciones en vinilo de este álbum. Puedes buscar otro abajo.": "MusicBrainz has no vinyl editions of this album. You can search for another one below.", "MusicBrainz y Discogs": "MusicBrainz and Discogs", "Muy rápido y brillante. Para cuando quieres subir la energía de golpe.": "Very fast and bright. For when you want to raise the energy all at once.", "Más agudos": "More treble", "Más canciones": "More songs", "Más color detrás del cristal para leer mejor.": "More color behind the glass to read better.", "Más contraste": "More contrast", "Más escuchadas": "Most played", "Más escuchados": "Most played", "Más graves": "More bass", "Más opciones": "More options", "Nada sonando": "Nothing playing", "No encontré canciones en esas carpetas.": "I didn't find songs in those folders.", "No encontré canciones en esas carpetas. Vuelve atrás y elige otra.": "I didn't find songs in those folders. Go back and choose another one.", "No encontré canciones en eso. Revisa que el archivo sea el CSV o M3U8 de la playlist.": "I didn't find songs in that. Check that the file is the playlist's CSV or M3U8.", "No encontré el archivo de música.": "I didn't find the music file.", "No encontré este álbum en MusicBrainz. Búscalo abajo.": "I didn't find this album on MusicBrainz. Search for it below.", "No encontré este álbum en MusicBrainz. Revisa Ajustes > Datos de internet.": "I didn't find this album on MusicBrainz. Check Settings > Internet data.", "No encontré nada con eso en tu biblioteca. Prueba con otra palabra.": "I didn't find anything with that in your library. Try another word.", "No encontré nada con eso.": "I didn't find anything with that.", "No encontré una edición en vinilo": "I didn't find a vinyl edition", "No hay canciones identificadas por guardar.": "There are no identified songs to save.", "No hay canciones repetidas.": "There are no repeated songs.", "No hay canciones sin etiquetas por revisar.": "There are no untagged songs to check.", "No hay más canciones en la cola.": "There are no more songs in the queue.", "No mandé nada a la papelera.": "I didn't send anything to the recycle bin.", "No marcaste nada, así que no cambié nada.": "You didn't mark anything, so I didn't change anything.", "No pude abrir el enlace.": "I couldn't open the link.", "No pude abrir el mini reproductor:": "I couldn't open the mini player:", "No pude abrir el selector de archivos.": "I couldn't open the file picker.", "No pude abrir el selector de carpetas.": "I couldn't open the folder picker.", "No pude abrir la carpeta del archivo.": "I couldn't open the file's folder.", "No pude abrir la ventana para guardar.": "I couldn't open the save window.", "No pude copiar la lista.": "I couldn't copy the list.", "No pude deshacerlo:": "I couldn't undo it:", "No pude guardar el archivo:": "I couldn't save the file:", "No pude guardar esa imagen. Prueba con una más liviana.": "I couldn't save that image. Try a lighter one.", "No pude instalar la actualización:": "I couldn't install the update:", "No pude leer esa carpeta. Revisa que exista y que Groma tenga permiso.": "I couldn't read that folder. Check that it exists and that Groma has permission.", "No pude leer ese archivo:": "I couldn't read that file:", "No pude leer la playlist:": "I couldn't read the playlist:", "No pude leer las etiquetas de este álbum:": "I couldn't read this album's tags:", "No pude preparar el sonido. Quedó como estaba.": "I couldn't set up the sound. It stayed as it was.", "No pude revisar si hay una versión nueva.": "I couldn't check for a new version.", "No pude revisar si hay una versión nueva. Revisa tu conexión e inténtalo otra vez.": "I couldn't check for a new version. Check your connection and try again.", "No reconozco ese enlace. Groma lee enlaces de playlists de Deezer, Spotify y YouTube Music.": "I don't recognize that link. Groma reads playlist links from Deezer, Spotify and YouTube Music.", "No se guardó.": "It wasn't saved.", "Nombre de la playlist": "Playlist name", "Normal": "Normal", "Nueva playlist": "New playlist", "Ocultar la cola": "Hide the queue", "Olvida las veces escuchadas y lo último que sonó. Tus playlists y tus archivos se quedan.": "Forgets play counts and what played last. Your playlists and your files stay.", "Olvida lo guardado y lo vuelve a buscar cuando abras cada página.": "Forgets what's saved and looks it up again when you open each page.", "Olvidar lo identificado": "Forget what was identified", "Olvidar los datos de internet": "Forget the internet data", "Olvidar y buscar": "Forget and search", "Para descubrir en tu biblioteca": "To discover in your library", "Para discos que se oyen de corrido. La siguiente ya está cargada y entra justo al terminar.": "For albums meant to be heard straight through. The next one is already loaded and comes in right at the end.", "Para empezar": "To start", "Para ti": "For you", "Para tocar con menos precisión.": "To tap with less precision.", "Paso firme y ligero. Pop, funk y canciones que se dejan cantar.": "A firm, light step. Pop, funk and songs you can sing along to.", "Paso tranquilo, con algo de swing. Mucho hip hop y canciones relajadas caben aquí.": "An easy pace, with some swing. Lots of hip hop and relaxed songs fit here.", "Pega aquí el enlace de la playlist, o una lista de canciones (Artista - Canción, una por línea)": "Paste the playlist link here, or a list of songs (Artist - Song, one per line)", "Pega aquí la clave de tu aplicación": "Paste your application's key here", "Pega aquí tu clave de Discogs": "Paste your Discogs key here", "Pega la clave primero.": "Paste the key first.", "Pega un enlace o elige un archivo.": "Paste a link or choose a file.", "Playlist traída": "Imported playlist", "Playlists": "Playlists", "Por década": "By decade", "Por el nombre del archivo.": "By the file name.", "Por escuchar": "To listen", "Portadas grandes en memoria": "Big covers in memory", "Primero busca un archivo .lrc junto a la canción o la letra guardada en el archivo.": "First it looks for an .lrc file next to the song or the lyrics saved in the file.", "Probando la clave con AcoustID…": "Testing the key with AcoustID…", "Probando la clave con Discogs…": "Testing the key with Discogs…", "Probar y guardar": "Test and save", "Puede que lo hayas movido o borrado de la carpeta.": "You may have moved or deleted it from the folder.", "Pégala aquí. Groma la prueba antes de guardarla.": "Paste it here. Groma tests it before saving it.", "Que Groma elija": "Let Groma choose", "Que todas las canciones suenen parecido de fuerte.": "Make all songs sound about equally loud.", "Quita la caída, el rebote y la deformación. Lo que cambia, cambia con un fundido corto.": "Removes the drop, the bounce and the squash. What changes, changes with a short fade.", "Quitar de Favoritas": "Remove from Favorites", "Qué buscar": "What to look up", "Qué mostrar a la derecha": "What to show on the right", "Qué mostrar a la derecha al abrir": "What to show on the right when it opens", "Recomendado para ti": "Recommended for you", "Repetir": "Repeat", "Repetir esta canción": "Repeat this song", "Repetir la cola": "Repeat the queue", "Reproducción": "Playback", "Reproducir": "Play", "Reproducir al azar": "Shuffle play", "Revisar al abrir": "Check when it opens", "Reviso tus carpetas. Solo leo lo nuevo o lo que cambió.": "I'm checking your folders. I only read what's new or changed.", "Ritmo alto y sostenido. Bueno para el gimnasio o un viaje en carretera.": "High, steady rhythm. Good for the gym or a road trip.", "Rocío de bosque": "Forest dew", "Rápido y conectado. Para correr un poco o limpiar la casa con energía.": "Fast and connected. For a short run or cleaning the house with energy.", "Salió por primera vez": "First released", "Se borran las veces escuchadas y lo último que sonó.": "Play counts and what played last are deleted.", "Seguir sonando al terminar": "Keep playing at the end", "Selección rápida": "Quick picks", "Si Groma te sirve, puedes apoyarla con un café.": "If Groma is useful to you, you can support it with a coffee.", "Si la canción no trae portada, usa cover.jpg o folder.jpg, como foobar2000.": "If the song has no cover, it uses cover.jpg or folder.jpg, like foobar2000.", "Si la canción trae letra con tiempos, una isla de cristal sale de la cápsula de abajo y la letra avanza con la canción.": "If the song has timed lyrics, a glass island comes out of the bottom capsule and the lyrics move with the song.", "Si lo apagas, el fondo y el cristal quedan en blanco y gris.": "If you turn it off, the background and glass stay white and gray.", "Si lo apagas, solo busca cuando tocas Buscar actualizaciones.": "If you turn it off, it only checks when you tap Check for updates.", "Si no está en ese idioma, usa español y luego inglés.": "If it isn't in that language, it uses Spanish and then English.", "Siguiente": "Next", "Silenciar": "Mute", "Sin cambios": "No changes", "Sin conectar. Discogs tiene muchas más ediciones y fotos de discos; para usarlas, conéctalo con tu cuenta.": "Not connected. Discogs has many more editions and disc photos; to use them, connect it with your account.", "Sin conectar. Reconoce una canción por cómo suena, aunque el archivo se llame \"pista 01\". Para usarlo, conéctalo con tu propia clave.": "Not connected. It recognizes a song by how it sounds, even if the file is called \"track 01\". To use it, connect it with your own key.", "Sin destellos ni parpadeos": "No flashes or flicker", "Sin edición en vinilo conocida": "No known vinyl edition", "Sin fecha": "No date", "Sin foto del disco": "No disc photo", "Sin género": "No genre", "Sin nota de edición": "No edition note", "Sin portada en Cover Art Archive": "No cover on Cover Art Archive", "Sin silencio entre canciones": "No silence between songs", "Sin tiempos: avanza a un ritmo aproximado.": "No timings: it moves at an approximate pace.", "Sin vinilo": "No vinyl", "Sin álbum": "No album", "Sirve para tus mixes y lo más escuchado. Todo se queda en esta computadora.": "Used for your mixes and most played. Everything stays on this computer.", "Solo el archivo": "Only the file", "Solo en la app instalada.": "Only in the installed app.", "Solo entran las canciones que tienes en tu música. No hace falta iniciar sesión.": "Only the songs you have in your music come in. No need to sign in.", "Solo la portada, sin disco.": "Only the cover, no disc.", "Solo se borra la lista. Tus canciones se quedan donde están.": "Only the list is deleted. Your songs stay where they are.", "Sonando": "Now playing", "Spotify y YouTube Music:": "Spotify and YouTube Music:", "Suelo de bosque": "Forest floor", "Suelta canciones aquí": "Drop songs here", "Suena después": "Plays next", "Texto de Wikipedia, licencia CC BY-SA.": "Text from Wikipedia, CC BY-SA license.", "Textos secundarios más claros.": "Clearer secondary text.", "Tipo de vista": "View type", "Toca \"Generate new token\" y copia la clave que aparece.": "Tap \"Generate new token\" and copy the key that appears.", "Toda la biblioteca": "Whole library", "Toda tu música de este ritmo": "All your music at this tempo", "Todas las canciones": "All songs", "Todavía estoy midiendo el ritmo de tu música para armar este mix.": "I'm still measuring the rhythm of your music to make this mix.", "Todavía no consulta nada.": "It hasn't looked anything up yet.", "Todavía no consulta ningún sitio. Abre un álbum o un artista y vuelve aquí.": "It hasn't checked any site yet. Open an album or an artist and come back here.", "Todavía no hay música": "No music yet", "Todavía no la escuchas entera.": "You haven't played it all the way yet.", "Todavía no revisa ningún vinilo. Abre un álbum para que lo busque.": "It hasn't checked any vinyl yet. Open an album so it looks for it.", "Todos, de la A a la Z": "All, from A to Z", "Traer de otra app…": "Import from another app…", "Traer una playlist": "Import a playlist", "Tu elección se guarda en los datos de Groma, no en tus archivos, y se usa en toda la app.": "Your choice is saved in Groma's data, not in your files, and it's used across the app.", "Tu mix": "Your mix", "Tu música como está en tu disco.": "Your music as it is on your drive.", "Tus géneros": "Your genres", "Título": "Title", "Título, artista y álbum": "Title, artist and album", "Un ritmo que ya se mueve. Bueno para caminar o arrancar el día.": "A rhythm that already moves. Good for walking or starting the day.", "Una canción entra mientras la otra se va.": "One song comes in while the other leaves.", "Usar la foto real del disco": "Use the real disc photo", "Usar la foto real del disco cuando la haya": "Use the real disc photo when there is one", "Usar la portada de la carpeta": "Use the folder's cover", "Usar las portadas": "Use the covers", "Ventana": "Window", "Ver el vinilo": "See the vinyl", "Ver género": "See genre", "Ver los anteriores": "See earlier ones", "Ver más": "See more", "Ver tu mix": "See your mix", "Vinilo": "Vinyl", "Volumen": "Volume", "Volver (Alt + flecha izquierda)": "Back (Alt + left arrow)", "Volver a la portada": "Back to the cover", "Volver a leer la biblioteca": "Read the library again", "Ya escuchaste todo lo que hay en tu biblioteca.": "You've already listened to everything in your library.", "Ya no quedan copias repetidas.": "There are no repeated copies left.", "Ya tiene una foto del disco": "It already has a disc photo", "archivo no se pudo guardar": "file couldn't be saved", "archivo quedó guardado": "file was saved", "archivos no se pudieron guardar": "files couldn't be saved", "bajo licencia CC BY-SA. Fotos de": "under a CC BY-SA license. Photos from", "borgoña": "burgundy", "café": "brown", "canciones que aún no suenan": "songs not played yet", "canción": "song", "canción que aún no suena": "song not played yet", "canción tiene": "song has", "carmesí": "crimson", "con imagen": "with image", "de color": "color", "edición": "edition", "el enlace trae el nombre y la foto. Las canciones vienen del archivo CSV que puedes descargar con Exportify (Spotify), Google Takeout (YouTube Music), TuneMyMusic o Soundiiz.": "the link brings the name and photo. The songs come from the CSV file you can download with Exportify (Spotify), Google Takeout (YouTube Music), TuneMyMusic or Soundiiz.", "el que falló": "the one that failed", "elige su archivo M3U8 o CSV.": "choose its M3U8 or CSV file.", "en remolino": "swirled", "error de decodificación": "decoding error", "falló:": "failed:", "formato no compatible": "unsupported format", "género": "genre", "géneros": "genres", "hace un momento": "a moment ago", "la etiqueta del archivo": "the file's tag", "limón": "lemon", "los que fallaron": "the ones that failed", "ninguna de color": "none in color", "no encontré letra": "I didn't find lyrics", "no tiene ese dato": "doesn't have that data", "pega el enlace y listo.": "paste the link and that's it.", "por el nombre del archivo o por el sonido": "by the file name or by the sound", "por el nombre del archivo, como \"Artista - Canción\"": "by the file name, like \"Artist - Song\"", "problema de red o archivo": "network or file problem", "respondió bien": "answered fine", "salmón": "salmon", "sin app": "no app", "translúcido": "translucent", "tu elección": "your choice", "un archivo": "a file", "un archivo .lrc junto a la canción": "an .lrc file next to the song", "vacío": "empty", "¿Borrar el historial?": "Delete the history?", "¿Desconectar AcoustID?": "Disconnect AcoustID?", "¿Desconectar Discogs?": "Disconnect Discogs?", "¿Deshacer este cambio?": "Undo this change?", "¿Detener la búsqueda?": "Stop the search?", "¿Olvidar lo identificado?": "Forget what was identified?", "¿Quitar esta carpeta de Groma?": "Remove this folder from Groma?", "Álbum": "Album", "Álbum de estudio": "Studio album", "Álbumes": "Albums", "Álbumes y artistas": "Albums and artists", "Última respuesta de cada sitio": "Last answer from each site", "Últimas consultas": "Latest lookups", "álbum": "album", "álbumes": "albums", "ámbar": "amber", "0 canciones": "0 songs", "Agregar": "Add", "Atrás": "Back", "Buscando archivos…": "Looking for files…", "Colores del álbum": "Album colors", "Como Música o Descargas": "Like Music or Downloads", "Cristal completo": "Full glass", "Cómo quieres que se vea": "How you want it to look", "El cristal y los botones toman los colores de lo que suena.": "The glass and buttons take the colors of what's playing.", "Elige una o varias. Groma junta todo en una sola biblioteca y no mueve ni copia tus archivos.": "Choose one or several. Groma puts everything in one library and doesn't move or copy your files.", "Empezar": "Start", "Las portadas de lo que Groma va leyendo caen hacia el centro. Solo pasa esta vez: después recuerda lo que leyó y abre al instante.": "The covers of what Groma reads fall toward the center. This only happens once: afterwards it remembers what it read and opens instantly.", "Leer mi música": "Read my music", "Leyendo tu música": "Reading your music", "Ya casi": "Almost there", "Muy pronto, también localhost": "Coming soon, localhost too", "Navidrome o un servidor": "Navidrome or a server", "Paso 1 de 3": "Step 1 of 3", "Paso 2 de 3": "Step 2 of 3", "Paso 3 de 3": "Step 3 of 3", "Quita la caída, el rebote y la deformación.": "Removes the drop, the bounce and the squash.", "Reducir movimiento": "Reduce motion", "Ruta de la carpeta en la red": "Network folder path", "SMB, como un NAS u otra PC": "SMB, like a NAS or another PC", "Seguir escuchando": "Keep listening", "Seguir mientras lee": "Keep going while it reads", "Si tu equipo va lento, apágalo y Groma usa cápsulas lisas.": "If your computer is slow, turn it off and Groma uses plain capsules.", "Tu música, la que ya tienes, con peso y con luz.": "Your music, the music you already have, with weight and light.", "USB o un segundo disco": "USB or a second drive", "Un disco externo": "An external drive", "Una carpeta de este equipo": "A folder on this computer", "Una carpeta en la red": "A folder on the network", "¿De dónde viene tu música?": "Where does your music come from?", "Buenas tardes": "Good afternoon", "Buenas noches": "Good evening", "Apariencia": "Appearance", "Accesibilidad": "Accessibility", "Privacidad": "Privacy", "Idioma": "Language", "Idioma de Groma": "Groma's language", "English": "English", "Favoritas": "Favorites", "Todas": "All", "El idioma de los menús, botones y avisos de Groma. Tus canciones no cambian.": "The language of Groma's menus, buttons and notices. Your songs don't change.", "Siempre": "Always", "Nunca": "Never", "Modo ligero": "Lite mode", "Abrir": "Open", "Abrir AcoustID": "Open AcoustID", "Abrir Discogs": "Open Discogs", "Abrir el mix": "Open the mix", "Activar sonido": "Unmute", "Actualizaciones": "Updates", "Agregadas": "Added", "Agregadas hace poco": "Recently added", "Agregado hace poco": "Recently added", "Agregados hace poco": "Recently added", "Agregar a Favoritas": "Add to Favorites", "Agregar a playlist…": "Add to playlist…", "Agregar carpeta": "Add folder", "Apagar Groma": "Turn Groma off", "Archivo": "File", "Artista": "Artist", "Artista desconocido": "Unknown artist", "Audio mono": "Mono audio", "Bien": "Good", "Bienvenida a Groma": "Welcome to Groma", "Borrar": "Delete", "Borrar historial": "Delete history", "Borrar playlist": "Delete playlist", "Buscando vinilos": "Looking for vinyls", "Buscando…": "Searching…", "Buscar actualizaciones": "Check for updates", "Cada mes": "Every month", "Cada semana": "Every week", "Cada tres meses": "Every three months", "Cambiar foto": "Change photo", "Cambiar nombre": "Rename", "Campo": "Field", "Cancelar": "Cancel", "Cerrar Sonando (Esc)": "Close Now playing (Esc)", "Compuesta por": "Composed by", "Conectar AcoustID": "Connect AcoustID", "Conectar Discogs": "Connect Discogs", "Copias repetidas": "Repeated copies", "Crear": "Create", "Crear playlist": "Create playlist", "Desconectar": "Disconnect", "Deshacer": "Undo", "Detener": "Stop", "Ecualizador": "Equalizer", "Editar": "Edit", "Editar playlist": "Edit playlist", "Elegir": "Choose", "Elegir archivo…": "Choose file…", "Elegir foto…": "Choose photo…", "Elegir vinilo": "Choose vinyl", "Entendido": "Got it", "Escrita por": "Written by", "Escuchada": "Played", "Escuchado hace poco": "Recently played", "Esporofito dorado": "Golden sporophyte", "Exportar CSV (Spotify, YouTube Music…)": "Export CSV (Spotify, YouTube Music…)", "Exportar M3U8": "Export M3U8", "Fondo": "Background", "Fundido cruzado": "Crossfade", "Grupo": "Group", "Guardar": "Save", "Hacer otro": "Make another", "Identificar": "Identify", "Identificar canciones": "Identify songs", "Igualar volumen": "Even out volume", "Instalar": "Install", "Letras": "Lyrics", "Lista": "List", "Listo": "Done", "Muchas": "Many", "Pocas": "Few", "Musgo estrella": "Star moss", "Musgo terciopelo": "Velvet moss", "Nada": "Nothing", "Negro": "Black", "Nombre": "Name", "Nombre nuevo": "New name", "Novedades": "What's new", "Nuevo": "New", "Nunca escuchadas": "Never played", "Olvidar": "Forget", "Ordenar": "Sort", "Otro reproductor:": "Another player:", "Otros colores": "Other colors", "Pausar": "Pause", "Playlist fija": "Pinned playlist", "Pon algo a sonar primero.": "Play something first.", "Poner esta portada": "Use this cover", "Portada": "Cover", "Portada difuminada": "Blurred cover", "Prender Groma": "Turn Groma on", "Primeras 400": "First 400", "Producida por": "Produced by", "Quitar": "Remove", "Reproducir ahora": "Play now", "Revisar copias": "Check copies", "Salió": "Released", "Seguir": "Continue", "Sello": "Label", "Sencillo": "Single", "Sigue escuchando": "Keep listening", "Solista": "Solo artist", "Suave": "Soft", "Suena esta": "This one plays", "Usar esta": "Use this one", "Usar este vinilo": "Use this vinyl", "Ver canciones": "See songs", "Ver todo": "See all", "Ver todos": "See all", "Vinilos revisados": "Vinyls checked", "Voces": "Vocals", "Volumen bajo": "Low volume", "Volver a buscar": "Search again", "Volver a leer": "Read again", "Tema": "Theme", "Oscuro": "Dark", "Claro": "Light", "Claro pone el fondo y el cristal con luz de día. Sonando se queda oscuro, con los colores de la portada.": "Light puts the background and glass in daylight. Now playing stays dark, with the cover colors.", "Modo del mini reproductor": "Mini player mode", "Normal con portada y controles, compacto con el nombre y el avance, o vinilo con solo el disco. También cambia manteniendo presionado el mini.": "Normal with cover and controls, compact with the name and progress, or vinyl with just the disc. You can also change it by pressing and holding the mini.", "Caras": "Sides", "Lo que sigue": "Up next", "Sala": "Hall", "Sala: eco de concierto": "Hall: concert echo", "Máxima calidad": "Highest quality", "Lossless": "Lossless", "Tocar o pausar": "Play or pause", "Velocidad 33": "Speed 33", "Velocidad 45 (otra vez: 78)": "Speed 45 (again: 78)", "Brazo: arrástralo para ir a otra parte de la canción": "Tonearm: drag it to another part of the song", "Quitar la portada": "Remove the cover", "Poner la portada encima": "Put the cover on top", "Qué mostrar": "What to show", "Más": "More", "Modo y paneles": "Mode and panels", "Mini reproductor fijo": "Pinned mini player", "Estilo": "Style", "Tocadiscos": "Turntable", "Clásico": "Classic", "Tocadiscos muestra el tocadiscos Groma con el vinilo del álbum; Clásico, la portada grande como antes.": "Turntable shows the Groma turntable with the album's vinyl; Classic shows the big cover like before.", "Al cambiar la velocidad": "When changing speed", "Como un vinilo": "Like a vinyl", "Mantener el tono": "Keep the pitch", "En el tocadiscos, 45 y 78 aceleran la canción. Como un vinilo, la voz sube; manteniendo el tono, solo cambia el ritmo.": "On the turntable, 45 and 78 speed the song up. Like a vinyl, the voice goes up; keeping the pitch, only the tempo changes.", "El eco de concierto que se enciende con el botón Sala. Se mezcla aparte para no embarrar los graves.": "The concert echo you turn on with the Hall button. It's mixed separately so it doesn't muddy the bass.", "Club": "Club", "Teatro": "Theater", "Arena": "Arena", "Navidrome": "Navidrome", "Dirección": "Address", "Usuario": "Username", "Contraseña": "Password", "Conectar": "Connect", "Conectando…": "Connecting…", "Escucha la música de tu servidor Navidrome. Groma solo lee: no borra, cambia ni marca nada en el servidor. La contraseña se guarda en el llavero del sistema (el Administrador de credenciales en Windows).": "Listen to the music on your Navidrome server. Groma only reads: it doesn't delete, change or mark anything on the server. The password is kept in the system keychain (Credential Manager on Windows).", "En esta computadora: http://localhost:4533. En otra: su IP, como http://192.168.1.20:4533.": "On this computer: http://localhost:4533. On another one: its IP, like http://192.168.1.20:4533.", "Dirección del servidor": "Server address", "Usuario de Navidrome": "Navidrome username", "Contraseña de Navidrome": "Navidrome password", "Traer las canciones": "Bring in the songs", "Volver a traer las canciones": "Bring in the songs again", "¿Desconectar Navidrome?": "Disconnect Navidrome?", "Groma olvida la contraseña y quita esas canciones de la lista. En el servidor no cambia nada.": "Groma forgets the password and removes those songs from the list. Nothing changes on the server.", "Aún no traes sus canciones.": "You haven't brought in its songs yet."}));
+  const T = [["^\\ Guardar\\ título,\\ artista\\ y\\ álbum\\ en\\ (.+?)\\ sin\\ etiquetas$", " Save title, artist and album in {1} without tags", " Guardar título, artista y álbum en "], ["^\\ Ya\\ identificó\\ (.+?)\\.$", " It already identified {1}.", " Ya identificó "], ["^\\ (.+?)\\ en\\ vinilo\\ \\((.+?)\\ de\\ MusicBrainz,\\ (.+?)\\ de\\ Discogs(.+?)\\)\\.\\ De\\ color:\\ (.+?)\\.\\ Elegí\\ (.+?)(.+?)\\.\\ (.+?)\\.$", " {1} on vinyl ({2} from MusicBrainz, {3} from Discogs{4}). In color: {5}. I chose {6}{7}. {8}.", " de MusicBrainz, "], ["^,\\ que\\ salió\\ en\\ (.+)$", ", released in {1}", ", que salió en "], ["^,\\ también\\ (.+)$", ", also {1}", ", también "], ["^;\\ error\\ de\\ medio\\ (.+)$", "; media error {1}", "; error de medio "], ["^Abrir\\ el\\ mix\\ (.+?),\\ unos\\ (.+?)\\ BPM,\\ (.+)$", "Open the mix {1}, about {2} BPM, {3}", "Abrir el mix "], ["^Agregué\\ (.+?)\\ a\\ la\\ cola\\.$", "I added {1} to the queue.", " a la cola."], ["^Agregué\\ (.+?)\\ a\\ (.+?)\\.$", "I added {1} to {2}.", "Agregué "], ["^Agregué\\ (.+?)\\ canciones\\ a\\ la\\ cola\\.$", "I added {1} songs to the queue.", " canciones a la cola."], ["^Borré\\ (.+?)\\.$", "I deleted {1}.", "Borré "], ["^Buscando\\ vinilos:\\ (.+?)\\ de\\ (.+)$", "Looking for vinyls: {1} of {2}", "Buscando vinilos: "], ["^Con\\ lo\\ que\\ más\\ suena\\ en\\ tu\\ biblioteca:\\ (.+?)\\.$", "With what plays most in your library: {1}.", "Con lo que más suena en tu biblioteca: "], ["^Conectado(.+?)\\.\\ Elegir\\ vinilo\\ muestra\\ también\\ sus\\ ediciones\\ y\\ fotos\\.$", "Connected{1}. Choose vinyl also shows its editions and photos.", ". Elegir vinilo muestra también sus ediciones y fotos."], ["^Copias\\ de\\ (.+)$", "Copies of {1}", "Copias de "], ["^Copié\\ (.+?)\\.\\ Puedes\\ pegarlas\\ en\\ TuneMyMusic\\ o\\ Soundiiz\\.$", "I copied {1}. You can paste them into TuneMyMusic or Soundiiz.", ". Puedes pegarlas en TuneMyMusic o Soundiiz."], ["^Datos\\ de\\ (.+?)\\.$", "Data from {1}.", "Datos de "], ["^En\\ pausa\\ en\\ (.+?)\\ de\\ (.+?)\\ álbumes\\.$", "Paused at {1} of {2} albums.", "En pausa en "], ["^Encontré\\ datos\\ de\\ este\\ álbum\\ en\\ MusicBrainz\\.\\ Marca\\ lo\\ que\\ quieres\\ escribir\\ en\\ (.+?)\\.\\ Solo\\ cambian\\ etiquetas\\ y\\ la\\ portada\\ que\\ va\\ dentro\\ del\\ archivo:\\ no\\ se\\ renombra,\\ mueve\\ ni\\ borra\\ nada\\.$", "I found this album's data on MusicBrainz. Mark what you want to write to {1}. Only the tags and the cover inside the file change: nothing is renamed, moved or deleted.", ". Solo cambian etiquetas y la portada que va dentro del archivo: no se renombra, mueve ni borra nada."], ["^Encontré\\ (.+?)\\ de\\ (.+?)\\ canciones\\ en\\ tu\\ música\\.$", "I found {1} of {2} songs in your music.", " canciones en tu música."], ["^Es\\ la\\ canción\\ (.+?)\\ de\\ (.+?)\\ de\\ (.+?)(.+?)\\.\\ (.+)$", "It's song {1} of {2} from {3}{4}. {5}", "Es la canción "], ["^Estoy\\ midiendo\\ el\\ ritmo\\ de\\ tu\\ música\\ para\\ llenar\\ mejor\\ tus\\ 12\\ mixes:\\ (.+?)\\ de\\ (.+?)\\ canciones\\.\\ Solo\\ escucho,\\ no\\ cambio\\ tus\\ archivos\\.$", "I'm measuring the rhythm of your music to fill your 12 mixes better: {1} of {2} songs. I only listen, I don't change your files.", "Estoy midiendo el ritmo de tu música para llenar mejor tus 12 mixes: "], ["^Groma\\ (.+?)\\ está\\ lista$", "Groma {1} is ready", " está lista"], ["^Groma\\ (.+?)\\ está\\ lista\\ para\\ instalar\\.$", "Groma {1} is ready to install.", " está lista para instalar."], ["^Guardar\\ en\\ (.+)$", "Save to {1}", "Guardar en "], ["^Guardé\\ (.+?)\\.csv\\.\\ Súbelo\\ a\\ TuneMyMusic\\ o\\ Soundiiz\\ para\\ pasarlo\\ a\\ Spotify\\ o\\ YouTube\\ Music\\.$", "I saved {1}.csv. Upload it to TuneMyMusic or Soundiiz to move it to Spotify or YouTube Music.", ".csv. Súbelo a TuneMyMusic o Soundiiz para pasarlo a Spotify o YouTube Music."], ["^Guardé\\ (.+?)\\.m3u8\\.$", "I saved {1}.m3u8.", "Guardé "], ["^La\\ escuchaste\\ (.+?)\\.$", "You played it {1}.", "La escuchaste "], ["^Leo\\ (.+?)\\.\\ Groma\\ solo\\ la\\ lee:\\ no\\ mueve\\ ni\\ borra\\ nada\\.$", "Reading {1}. Groma only reads it: it doesn't move or delete anything.", ". Groma solo la lee: no mueve ni borra nada."], ["^Leyendo\\ el\\ nombre\\ y\\ la\\ foto\\ de\\ (.+?)…$", "Reading the name and photo of {1}…", "Leyendo el nombre y la foto de "], ["^Leyendo\\ la\\ playlist\\ de\\ Deezer:\\ (.+?)\\ de\\ (.+?)…$", "Reading the Deezer playlist: {1} of {2}…", "Leyendo la playlist de Deezer: "], ["^Leyendo\\ los\\ títulos\\ de\\ YouTube:\\ (.+?)\\ de\\ (.+?)…$", "Reading the YouTube titles: {1} of {2}…", "Leyendo los títulos de YouTube: "], ["^Leyendo\\ (.+?)\\ de\\ (.+)$", "Reading {1} of {2}", "Leyendo "], ["^Listo,\\ ya\\ leí\\ (.+?)\\ canciones$", "Done, I read {1} songs", "Listo, ya leí "], ["^Listo:\\ Discogs\\ quedó\\ conectado(.+?)\\.$", "Done: Discogs is connected{1}.", "Listo: Discogs quedó conectado"], ["^Listo:\\ MusicBrainz\\ identificó\\ (.+?)\\ sin\\ etiquetas\\.\\ Se\\ ven\\ en\\ Groma;\\ tus\\ archivos\\ no\\ cambiaron\\.$", "Done: MusicBrainz identified {1} without tags. They show in Groma; your files didn't change.", " sin etiquetas. Se ven en Groma; tus archivos no cambiaron."], ["^Listo:\\ ahora\\ suena\\ la\\ copia\\ en\\ (.+?)\\.$", "Done: now the copy in {1} plays.", "Listo: ahora suena la copia en "], ["^Listo:\\ mandé\\ (.+?)\\ a\\ la\\ papelera\\.$", "Done: I sent {1} to the recycle bin.", " a la papelera."], ["^Listo:\\ revisé\\ (.+?)\\ y\\ los\\ datos\\ ya\\ están\\ guardados\\.\\ Puedes\\ deshacerlo\\ en\\ Ajustes\\ >\\ Datos\\ de\\ internet\\.$", "Done: I checked {1} and the data is saved. You can undo it in Settings > Internet data.", " y los datos ya están guardados. Puedes deshacerlo en Ajustes > Datos de internet."], ["^Listo:\\ revisé\\ (.+?)\\.\\ (.+?)\\ vinilo\\ de\\ color\\.\\ El\\ resumen\\ está\\ en\\ Ajustes\\ >\\ Datos\\ de\\ internet\\.$", "Done: I checked {1}. {2} color vinyl. The summary is in Settings > Internet data.", " vinilo de color. El resumen está en Ajustes > Datos de internet."], ["^Listo:\\ (.+?)\\.\\ Leí\\ (.+?)\\ nuevas\\ o\\ cambiadas\\.$", "Done: {1}. I read {2} new or changed.", " nuevas o cambiadas."], ["^Lo\\ mejor\\ de\\ (.+)$", "The best of {1}", "Lo mejor de "], ["^Los\\ identificó\\ MusicBrainz\\ por\\ el\\ nombre\\ del\\ archivo\\.\\ Por\\ ejemplo:\\ \"(.+?)\"\\ →\\ (.+?),\\ de\\ (.+?)(.+?)\\.$", "MusicBrainz identified them by the file name. For example: \"{1}\" → {2}, by {3}{4}.", "Los identificó MusicBrainz por el nombre del archivo. Por ejemplo: \""], ["^Los\\ (.+)$", "The {1}", "Los "], ["^Mandar\\ a\\ la\\ papelera\\ la\\ copia\\ en\\ (.+)$", "Send the copy in {1} to the recycle bin", "Mandar a la papelera la copia en "], ["^Mandar\\ (.+?)\\ a\\ la\\ papelera\\ \\((.+?)\\)$", "Send {1} to the recycle bin ({2})", " a la papelera ("], ["^Mezcla\\ de\\ Groma\\ que\\ empezó\\ con\\ (.+?),\\ de\\ (.+?)\\.$", "Groma mix that started with {1}, by {2}.", "Mezcla de Groma que empezó con "], ["^Mix\\ por\\ ritmo,\\ de\\ (.+?)\\ a\\ (.+?)\\ BPM$", "Rhythm mix, from {1} to {2} BPM", "Mix por ritmo, de "], ["^MusicBrainz\\ está\\ ocupado;\\ vuelvo\\ a\\ intentar\\ en\\ (.+?)\\ s\\.\\ Voy\\ en\\ (.+?)\\ de\\ (.+?)\\ álbumes(.+?)\\.$", "MusicBrainz is busy; I'll try again in {1} s. I'm at {2} of {3} albums{4}.", "MusicBrainz está ocupado; vuelvo a intentar en "], ["^MusicBrainz\\ ocupado,\\ reintento\\ en\\ (.+?)\\ s$", "MusicBrainz busy, retrying in {1} s", "MusicBrainz ocupado, reintento en "], ["^Más\\ de\\ (.+)$", "More by {1}", "Más de "], ["^Ningún\\ archivo\\ se\\ pudo\\ guardar\\.\\ Todos\\ quedaron\\ como\\ estaban:$", "No file could be saved. They all stayed as they were:", "Ningún archivo se pudo guardar. Todos quedaron como estaban:"], ["^No\\ encontré\\ ninguna\\ de\\ las\\ (.+?)\\ canciones\\ en\\ tu\\ música\\.$", "I didn't find any of the {1} songs in your music.", "No encontré ninguna de las "], ["^No\\ las\\ tienes\\ \\((.+?)\\)$", "You don't have them ({1})", "No las tienes ("], ["^No\\ pude\\ abrir\\ esa\\ canción:\\ (.+?)\\ \\(código\\ (.+?)\\)\\.$", "I couldn't open that song: {1} (code {2}).", "No pude abrir esa canción: "], ["^No\\ pude\\ abrir\\ (.+?):\\ (.+?)\\ \\(código\\ (.+?)\\)\\.\\ Paso\\ a\\ la\\ siguiente\\.$", "I couldn't open {1}: {2} (code {3}). Moving to the next one.", "). Paso a la siguiente."], ["^No\\ pude\\ (.+?)(.+?):\\ (.+?)(.+?)\\ \\(readyState\\ (.+?),\\ networkState\\ (.+?)\\)\\.$", "I couldn't {1}{2}: {3}{4} (readyState {5}, networkState {6}).", ", networkState "], ["^Nota\\ de\\ la\\ edición:\\ (.+)$", "Edition note: {1}", "Nota de la edición: "], ["^Por\\ el\\ sonido,\\ (.+?)%\\ seguro\\.$", "By the sound, {1}% sure.", "Por el sonido, "], ["^Quitar\\ de\\ (.+)$", "Remove from {1}", "Quitar de "], ["^Quitar\\ (.+?)\\ de\\ Groma$", "Remove {1} from Groma", " de Groma"], ["^Quitar\\ (.+?)\\ de\\ la\\ cola$", "Remove {1} from the queue", " de la cola"], ["^Quitar\\ (.+?)\\ de\\ (.+)$", "Remove {1} from {2}", "Quitar "], ["^Quité\\ (.+?)\\ de\\ la\\ cola\\.\\ (.+?)\\ sigue\\ sonando\\.$", "I removed {1} from the queue. {2} keeps playing.", " sigue sonando."], ["^Revisa\\ tus\\ (.+?)\\ álbumes\\ de\\ una\\ vez,\\ empezando\\ por\\ los\\ que\\ más\\ escuchas\\.\\ MusicBrainz\\ pide\\ ir\\ despacio,\\ así\\ que\\ tarda\\ unos\\ (.+?)\\ min;\\ puedes\\ pausarla\\ y\\ sigue\\ sola\\ si\\ cierras\\ Groma\\.$", "Check your {1} albums at once, starting with the ones you play the most. MusicBrainz asks to go slowly, so it takes about {2} min; you can pause it and it keeps going on its own if you close Groma.", " álbumes de una vez, empezando por los que más escuchas. MusicBrainz pide ir despacio, así que tarda unos "], ["^Revisando\\ (.+?)\\ de\\ (.+?)\\ álbumes(.+?)\\.\\ Quedan\\ unos\\ (.+?)\\ min\\.$", "Checking {1} of {2} albums{3}. About {4} min left.", ". Quedan unos "], ["^Revisando\\ (.+?)\\ de\\ (.+?)\\.\\ Encontré\\ (.+?)\\.$", "Checking {1} of {2}. I found {3}.", ". Encontré "], ["^Revisé\\ (.+?):\\ (.+?)\\ con\\ vinilo\\ de\\ color,\\ (.+?)\\ con\\ vinilo\\ negro,\\ (.+?)\\ sin\\ edición\\ en\\ vinilo,\\ (.+?)\\ que\\ no\\ encontré\\ y\\ (.+?)\\ que\\ fallaron\\.\\ (.+?)\\ tienen\\ foto\\ real\\ del\\ disco\\.\\ Lo\\ que\\ elegiste\\ a\\ mano\\ no\\ lo\\ toqué\\.$", "I checked {1}: {2} with color vinyl, {3} with black vinyl, {4} without a vinyl edition, {5} I didn't find and {6} that failed. {7} have a real disc photo. I didn't touch what you chose by hand.", " tienen foto real del disco. Lo que elegiste a mano no lo toqué."], ["^Salió\\ (.+)$", "Released {1}", "Salió "], ["^Suena\\ (.+?):\\ (.+?)\\ de\\ (.+?),\\ unos\\ (.+?)\\ BPM\\.$", "Playing {1}: {2} of {3}, about {4} BPM.", ", unos "], ["^Tienes\\ la\\ versión\\ más\\ nueva,\\ la\\ (.+?)\\.$", "You have the newest version, {1}.", "Tienes la versión más nueva, la "], ["^Tienes\\ la\\ (.+?)\\.\\ Groma\\ la\\ descarga,\\ revisa\\ su\\ firma,\\ la\\ instala\\ y\\ se\\ vuelve\\ a\\ abrir\\.\\ Tu\\ biblioteca\\ y\\ tus\\ ajustes\\ se\\ quedan\\ como\\ están\\.$", "You have {1}. Groma downloads it, checks its signature, installs it and opens again. Your library and settings stay as they are.", ". Groma la descarga, revisa su firma, la instala y se vuelve a abrir. Tu biblioteca y tus ajustes se quedan como están."], ["^Traída\\ de\\ (.+?):\\ (.+?)\\ de\\ (.+?)\\ canciones\\ están\\ en\\ tu\\ música\\.$", "Imported from {1}: {2} of {3} songs are in your music.", " canciones están en tu música."], ["^Tu\\ biblioteca\\ está\\ al\\ día:\\ (.+?)\\.$", "Your library is up to date: {1}.", "Tu biblioteca está al día: "], ["^Van\\ a\\ la\\ Papelera\\ de\\ reciclaje\\ de\\ Windows\\ \\((.+?)\\);\\ si\\ te\\ arrepientes,\\ las\\ recuperas\\ desde\\ ahí\\.\\ La\\ copia\\ que\\ suena\\ de\\ cada\\ canción\\ se\\ queda\\ donde\\ está\\.$", "They go to the Windows Recycle Bin ({1}); if you change your mind, you can get them back from there. The copy that plays of each song stays where it is.", "); si te arrepientes, las recuperas desde ahí. La copia que suena de cada canción se queda donde está."], ["^Ver\\ y\\ guardar\\ \\((.+?)\\)$", "See and save ({1})", "Ver y guardar ("], ["^Versión\\ (.+?)\\.\\ Hecha\\ por\\ Renas,\\ gratis\\ y\\ sin\\ cuentas:\\ tu\\ música\\ se\\ queda\\ en\\ tu\\ computadora\\.$", "Version {1}. Made by Renas, free and without accounts: your music stays on your computer.", ". Hecha por Renas, gratis y sin cuentas: tu música se queda en tu computadora."], ["^Vinilo\\ de\\ la\\ edición(.+?)(.+)$", "Edition vinyl{1}{2}", "Vinilo de la edición"], ["^Vuelvo\\ a\\ poner\\ las\\ etiquetas\\ y\\ la\\ portada\\ que\\ tenían\\ (.+?)\\ antes\\.$", "I'll put back the tags and cover {1} had before.", "Vuelvo a poner las etiquetas y la portada que tenían "], ["^Y\\ (.+?)\\ más\\.$", "And {1} more.", " más."], ["^Ya\\ estaban\\ en\\ (.+?)\\.$", "They were already in {1}.", "Ya estaban en "], ["^hace\\ (.+?)\\ días$", "{1} days ago", "hace "], ["^sin\\ pérdida(.+?)(.+)$", "lossless{1}{2}", "sin pérdida"], ["^y\\ (.+?)\\ más$", "and {1} more", " más"], ["^(.+?)\\ Hasta\\ ahora:\\ (.+?)\\ de\\ color,\\ (.+?)\\ negros,\\ (.+?)\\ con\\ foto\\ real\\ del\\ disco\\.$", "{1} So far: {2} in color, {3} black, {4} with a real disc photo.", " con foto real del disco."], ["^(.+?)\\ canciones\\ suenan\\ después\\.$", "{1} songs play next.", " canciones suenan después."], ["^(.+?)\\ de\\ (.+?)\\ canciones$", "{1} of {2} songs", " canciones"], ["^(.+?)\\ en\\ Groma,\\ de\\ la\\ más\\ nueva\\ a\\ la\\ más\\ vieja\\.$", "{1} in Groma, from newest to oldest.", " en Groma, de la más nueva a la más vieja."], ["^(.+?)\\ más\\ de\\ una\\ copia\\.\\ Suena\\ la\\ de\\ mejor\\ calidad\\ y\\ Groma\\ la\\ muestra\\ una\\ sola\\ vez\\.\\ Las\\ otras\\ ocupan\\ (.+?)\\.$", "{1} more than one copy. The best quality one plays and Groma shows it only once. The others take up {2}.", " más de una copia. Suena la de mejor calidad y Groma la muestra una sola vez. Las otras ocupan "], ["^(.+?)\\ no\\ avanza\\.\\ Paso\\ a\\ la\\ siguiente\\.$", "{1} isn't moving. Moving to the next one.", " no avanza. Paso a la siguiente."], ["^(.+?)\\ no\\ deja\\ leer\\ las\\ canciones\\ con\\ el\\ enlace\\.\\ Descarga\\ el\\ CSV\\ de\\ esta\\ playlist\\ \\(con\\ Exportify,\\ Google\\ Takeout,\\ TuneMyMusic\\ o\\ Soundiiz\\)\\ y\\ elígelo\\ con\\ \"Elegir\\ archivo…\"\\.\\ El\\ nombre\\ y\\ la\\ foto\\ ya\\ los\\ tengo\\.$", "{1} doesn't let me read the songs from the link. Download this playlist's CSV (with Exportify, Google Takeout, TuneMyMusic or Soundiiz) and choose it with \"Choose file…\". I already have the name and photo.", " no deja leer las canciones con el enlace. Descarga el CSV de esta playlist (con Exportify, Google Takeout, TuneMyMusic o Soundiiz) y elígelo con \"Elegir archivo…\". El nombre y la foto ya los tengo."], ["^(.+?)\\ quedó\\ fija\\ arriba\\ en\\ el\\ menú\\.$", "{1} is pinned to the top of the menu.", " quedó fija arriba en el menú."], ["^(.+?)\\ sin\\ etiquetas\\ se\\ pueden\\ buscar(.+?)\\.$", "{1} without tags can be looked up{2}.", " sin etiquetas se pueden buscar"], ["^(.+?)\\ suena\\ después\\.$", "{1} plays next.", " suena después."], ["^(.+?)\\ y\\ (.+?)\\ en\\ tu\\ biblioteca\\.$", "{1} and {2} in your library.", " en tu biblioteca."], ["^(.+?)\\ y\\ (.+?)\\ más$", "{1} and {2} more", " más"], ["^(.+?)\\ ya\\ no\\ está\\ fija\\.$", "{1} isn't pinned anymore.", " ya no está fija."], ["^(.+?),\\ (.+?)\\ en\\ tu\\ biblioteca$", "{1}, {2} in your library", " en tu biblioteca"], ["^(.+?),\\ (.+?)\\ y\\ (.+?)\\ en\\ tu\\ biblioteca\\.$", "{1}, {2} and {3} in your library.", " en tu biblioteca."], ["^(.+?):\\ espero\\ (.+?)\\ s\\ y\\ vuelvo\\ a\\ intentar$", "{1}: I'll wait {2} s and try again", " s y vuelvo a intentar"], ["^(.+?)(.+?)\\ Lo\\ que\\ encuentra\\ se\\ ve\\ en\\ Groma\\.\\ Para\\ escribirlo\\ en\\ tus\\ archivos,\\ toca\\ Ver\\ y\\ guardar\\.$", "{1}{2} What it finds shows in Groma. To write it to your files, tap See and save.", " Lo que encuentra se ve en Groma. Para escribirlo en tus archivos, toca Ver y guardar."], ["^¿Borrar\\ (.+?)\\?$", "Delete {1}?", "¿Borrar "], ["^¿Mandar\\ (.+?)\\ a\\ la\\ papelera\\?$", "Send {1} to the recycle bin?", " a la papelera?"], ["^Portada:\\ (.+)$", "Cover: {1}", "Portada: "], ["^Reproducir\\ (.+)$", "Play {1}", "Reproducir "], ["^(.+?):\\ de\\ (.+)$", "{1}: from {2}", ": de "], ["^respondió\\ bien,\\ (.+)$", "answered fine, {1}", "respondió bien, "], ["^Groma:\\ qué\\ tan\\ parecido$", "Groma: how similar", "Groma: qué tan parecido"], ["^Cara\\ (.+)$", "Side {1}", "Cara "], ["^Conectado\\ a\\ (.+?)\\ como\\ (.+?)\\.\\ (.+)$", "Connected to {1} as {2}. {3}", "Conectado a "], ["^Trayendo…\\ (.+)$", "Bringing in… {1}", "Trayendo… "], ["^Listo:\\ (.+?)\\ de\\ Navidrome\\.$", "Done: {1} from Navidrome.", " de Navidrome."], ["^No\\ pude\\ traer\\ las\\ canciones:\\ (.+)$", "I couldn't bring in the songs: {1}", "No pude traer las canciones: "]].map(([r, en, key]) => ({ r: new RegExp(r), en, key }));
   const W = { 'canción': ['song', 'songs'], 'canciones': ['song', 'songs'], 'álbum': ['album', 'albums'], 'álbumes': ['album', 'albums'], 'artista': ['artist', 'artists'], 'artistas': ['artist', 'artists'], 'archivo': ['file', 'files'], 'archivos': ['file', 'files'], 'copia': ['copy', 'copies'], 'copias': ['copy', 'copies'], 'vez': ['time', 'times'], 'veces': ['time', 'times'], 'género': ['genre', 'genres'], 'géneros': ['genre', 'genres'], 'edición': ['edition', 'editions'], 'ediciones': ['edition', 'editions'], 'playlist': ['playlist', 'playlists'], 'playlists': ['playlist', 'playlists'], 'min': ['min', 'min'], 'días': ['day', 'days'], 'día': ['day', 'days'] };
   const PL = /(^|[^\p{L}\d])(\d[\d.,]*)\s+(canciones|canción|álbumes|álbum|artistas|artista|archivos|archivo|copias|copia|veces|vez|géneros|género|ediciones|edición|playlists|playlist|días|día)(?![\p{L}])/gu;
   const phr = s => s.replace(/, que salió en (\d{4})/g, ', released in $1').replace(/ que aún no suenan?/g, ' not played yet').replace(PL, (m, a, n, w) => a + n + ' ' + W[w][n === '1' ? 0 : 1]).replace(/\bhace (\d+) (days?)\b/g, '$1 $2 ago').replace(/\bhace un momento\b/g, 'a moment ago').replace(/ de tu biblioteca\b/g, ' in your library').replace(/ en tu biblioteca\b/g, ' in your library').replace(/ songs tienen /g, ' songs have ').replace(/ song tiene /g, ' song has ');
@@ -138,7 +147,7 @@ const I18N = (() => {
    - Caer y pellizcar: lo que aparece cae como una gota y se abre; lo que se va se hunde hacia un punto. */
 const GRAV = (() => {
   const NS = 'http://www.w3.org/2000/svg';
-  const reduce = () => document.documentElement.classList.contains('reduce') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = () => document.documentElement.classList.contains('reduce');
   const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true'); svg.style.position = 'absolute';
   const defs = document.createElementNS(NS, 'defs'); svg.append(defs); document.body.append(svg);
   const cache = new Map(); let n = 0;
@@ -323,11 +332,19 @@ const GRAV = (() => {
       const band = (x0, x1, col) => { if (x1 - x0 < .5) return; g.beginPath(); g.moveTo(x0, edge(x0, -1)); for (let x = x0; x <= x1; x += 1) g.lineTo(x, edge(x, -1)); g.lineTo(x1, edge(x1, -1)); for (let x = x1; x >= x0; x -= 1) g.lineTo(x, edge(x, 1)); g.lineTo(x0, edge(x0, 1)); g.closePath(); g.fillStyle = col; g.fill(); };
       // la línea pierde luz cerca del agujero
       const shade = (a, b2) => { const gr = g.createLinearGradient(0, 0, W, 0), w = Math.max(1, W); [[Math.max(0, hx - 3 * sig) / w, a], [Math.max(0, hx - sig * .6) / w, b2], [Math.min(w, hx + sig * .6) / w, b2], [Math.min(w, hx + 3 * sig) / w, a]].forEach(([o, c]) => gr.addColorStop(Math.min(1, Math.max(0, o)), c)); return gr; };
-      g.save(); g.beginPath(); g.arc(T / 2, cy, T / 2, 0, 7); g.rect(T / 2, 0, W - T, H); g.arc(W - T / 2, cy, T / 2, 0, 7); g.clip();
-      band(0, hx, shade(ink(.95), ink(.35))); band(hx, W, document.documentElement.classList.contains('light') ? shade('rgba(196,196,204,.95)', 'rgba(196,196,204,.6)') : shade(ink(.15), ink(.05))); g.restore();
+      // pasos del canto del plato: lo que ya sonó brilla, y cerca del agujero las rayas se achican y se vuelven una línea que cae en él
+      const tv = (getComputedStyle(track).getPropertyValue('--text').trim() || '#f4f4f6').replace('#', ''), tn = parseInt(tv.length === 3 ? tv.replace(/./g, '$&$&') : tv.slice(0, 6), 16) || 0xf4f4f6, tr = tn >> 16, tg = (tn >> 8) & 255, tb = tn & 255, light = (tr * .3 + tg * .59 + tb * .11) < 128, TH = Math.min(10, H - 4), taper = 64, pre = `rgba(${tr},${tg},${tb},`, ik = a => pre + a.toFixed(3) + ')';
+      for (let x = 1; x < W - 1; x += 7) {
+        const before = x < hx, d = hx - x, k = before ? Math.max(0, Math.min(1, d / taper)) : 1, q = Math.exp(-((x - hx) ** 2) / (2 * sig * sig));
+        if (before) { const hh = 2 + (TH - 2) * k; g.fillStyle = ik(.35 + .6 * k); g.fillRect(x, cy - hh / 2, 2, hh); }
+        else { const hh = TH * (1 - .5 * q); g.fillStyle = light ? 'rgba(150,150,160,.55)' : ik(.16); g.fillRect(x, cy - hh / 2, 2, hh); }
+      }
+      if (hx > 2) { const x0 = Math.max(0, hx - taper), gr = g.createLinearGradient(x0, 0, hx, 0); gr.addColorStop(0, ik(0)); gr.addColorStop(1, ik(.95)); g.fillStyle = gr; g.beginPath(); g.moveTo(x0, cy - 1.6); g.lineTo(hx, cy - .4); g.lineTo(hx, cy + .4); g.lineTo(x0, cy + 1.6); g.closePath(); g.fill(); }
       // el agujero: solo el centro negro; lo de alrededor se deforma con el lente, sin halo ni anillo
       const r = 4.6 + hot * 1.8, cx = Math.max(r, Math.min(W - r, hx));
       g.fillStyle = '#000'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+      // borde fino del horizonte: azul de un lado y rosa del otro, como en la barra de Groma
+      g.lineWidth = 1; g.strokeStyle = light ? 'rgba(110,110,120,.7)' : 'rgba(205,205,212,.6)'; g.beginPath(); g.arc(cx, cy, r + .5, 0, 7); g.stroke();
       if (f) { lensEl.style.transform = `translate(${cx - D / 2}px, ${cy - D / 2}px)`; f.set(7 + hot * 6); }
     };
     const anim = () => { hot += (hotGoal - hot) * .25; draw(); if (Math.abs(hotGoal - hot) > .01) raf = requestAnimationFrame(anim); else { hot = hotGoal; draw(); raf = 0; } };
@@ -516,7 +533,7 @@ const POCKET = (() => {
   // mientras algo se desplaza detrás del cristal, el navegador deja la distorsión congelada hasta que se detiene.
   // Con un cambio mínimo en cada cuadro la vuelve a calcular: la gravedad sigue al contenido en tiempo real.
   let nudR = 0, nudUntil = 0, nudFlip = false, nudBase = null;
-  const NUDGE = '.pocket.pk-on, .pk-well, .pk-halo.live';
+  const NUDGE = '.pocket.pk-on:not(#player), .pk-well, .pk-halo.live';
   function nudgeFrame() {
     nudR = 0; const els = document.querySelectorAll(NUDGE);
     if (!nudBase) { nudBase = new Map(); els.forEach(e => { e.style.removeProperty('backdrop-filter'); e.style.removeProperty('-webkit-backdrop-filter'); const b = getComputedStyle(e).backdropFilter || getComputedStyle(e).webkitBackdropFilter; if (b && b !== 'none') nudBase.set(e, b); }); }
@@ -534,53 +551,56 @@ const POCKET = (() => {
   const nrm = (px, py, bx, by, r) => { const qx = Math.abs(px) - bx + r, qy = Math.abs(py) - by + r; let gx, gy; if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy); gx = qx / l; gy = qy / l; } else if (qx > qy) { gx = 1; gy = 0; } else { gx = 0; gy = 1; } return [gx * (px < 0 ? -1 : 1), gy * (py < 0 ? -1 : 1)]; };
   const corner = (px, py, bx, by, r) => { const ix = Math.max(bx - r, 0), iy = Math.max(by - r, 0), ox = Math.max(Math.abs(px) - ix, 0), oy = Math.max(Math.abs(py) - iy, 0); return Math.min(1, Math.hypot(ox, oy) / Math.max(r, 1)); };
   // el mapa de la lente: para cada punto, de dónde toma la luz (la misma cuenta que el sombreador de tu concepto)
+  // el mapa de la lente a la resolución real de la pantalla y en dos partes (grueso + fino): sin escalones ni pixelado
   function lensMaps(w, h, r, fx) {
+    const S = Math.min(2, Math.max(1, devicePixelRatio || 1)), W = Math.round(w * S), H = Math.round(h * S);
     const bx = w / 2, by = h / 2, minHalf = Math.max(Math.min(bx, by), 1), z0 = BASE.zoom, focus = fx * bx * .8;
-    const off = new Float32Array(w * h * 2), edge = new Float32Array(w * h), cro = new Float32Array(w * h * 2); let mx = 1;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const rx = x + .5 - bx, ry = y + .5 - by, sd = sdBox(rx, ry, bx, by, r), k = y * w + x;
+    const off = new Float32Array(W * H * 2), edge = new Float32Array(W * H), cro = new Float32Array(W * H * 2); let mx = 1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const rx = (x + .5) / S - bx, ry = (y + .5) / S - by, sd = sdBox(rx, ry, bx, by, r), k = y * W + x;
       if (sd >= 0) continue;
       const en = Math.min(1, Math.max(0, 1 + sd / minHalf)), cF = corner(rx, ry, bx, by, r), rc = Math.min(1, en * (.76 + .36 * cF));
       const fr = rx - focus, near = fx ? Math.exp(-(fr * fr + ry * ry) / Math.max(bx * by * .9, 1)) : 0;
       const z = z0 * (1 + (.18 * cF * en + .6 * near)), barrel = 1 + BASE.barrel * rc * rc * (z0 - .85);
-      const sx = focus * .35 + (rx - focus * .35) / Math.max(z, .5) / barrel, sy = ry / Math.max(z, .5) / barrel;
+      let sx = focus * .35 + (rx - focus * .35) / Math.max(z, .5) / barrel, sy = ry / Math.max(z, .5) / barrel;
+      if (BASE.shape === 'pill' || BASE.shape === 'rim') {
+        // la lente sigue la forma de la cápsula: cada punto se acerca a la línea del centro, y en las puntas, al centro de su medio círculo
+        const sp = Math.max(0, bx - by), qx = Math.max(-sp, Math.min(sp, rx)), vx = rx - qx, vy = ry, d = Math.hypot(vx, vy) / Math.max(by, 1), dn = Math.min(1, d);
+        if (BASE.shape === 'pill') { const zz = z0 * (1 + BASE.barrel * dn * dn); sx = qx + vx / zz; sy = vy / zz; }
+        else { const bend = Math.pow(Math.max(0, (dn - .45) / .55), 2), k2 = 1 / (1.12 + 2.6 * bend); sx = qx + vx * k2; sy = vy * k2; }
+      }
       off[k * 2] = sx - rx; off[k * 2 + 1] = sy - ry; mx = Math.max(mx, Math.abs(sx - rx), Math.abs(sy - ry));
       const e = rc * rc * (3 - 2 * rc); edge[k] = Math.pow(e, 1.45);
       // el color se separa solo en el borde: rojo hacia afuera, azul hacia dentro, como el canto de un lente
       const [nx, ny] = nrm(rx, ry, bx, by, r), cw = Math.pow(Math.min(1, Math.max(0, (en - .35) / .65)), 2); cro[k * 2] = nx * cw; cro[k * 2 + 1] = ny * cw;
     }
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), d = im.data;
-    const m = document.createElement('canvas'); m.width = w; m.height = h; const gm = m.getContext('2d'), mi = gm.createImageData(w, h), md = mi.data;
-    const cc = document.createElement('canvas'); cc.width = w; cc.height = h; const gc = cc.getContext('2d'), ci = gc.createImageData(w, h), cd = ci.data;
-    for (let k = 0; k < w * h; k++) { cd[k * 4] = 128 + cro[k * 2] * 127; cd[k * 4 + 1] = 128 + cro[k * 2 + 1] * 127; cd[k * 4 + 2] = 128; cd[k * 4 + 3] = 255; }
-    gc.putImageData(ci, 0, 0);
-    for (let k = 0; k < w * h; k++) { d[k * 4] = 128 + off[k * 2] / mx * 127; d[k * 4 + 1] = 128 + off[k * 2 + 1] / mx * 127; d[k * 4 + 2] = 128; d[k * 4 + 3] = 255; md[k * 4] = md[k * 4 + 1] = md[k * 4 + 2] = 255; md[k * 4 + 3] = edge[k] * 255; }
-    g.putImageData(im, 0, 0); gm.putImageData(mi, 0, 0);
-    return { map: c.toDataURL(), mask: m.toDataURL(), cmap: cc.toDataURL(), scale: mx * 2 };
+    const img = (fill) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H); fill(im.data); g.putImageData(im, 0, 0); return c.toDataURL(); };
+    // parte gruesa: 8 bits reparten todo el recorrido; parte fina: lo que le faltó a cada punto, con su propia escala chica
+    const q = v => Math.round(Math.max(-1, Math.min(1, v)) * 127), res = new Float32Array(W * H * 2); let rm = .01;
+    for (let k = 0; k < W * H * 2; k++) { const v = off[k] / mx; res[k] = off[k] - (q(v) + .5) / 127 * mx; rm = Math.max(rm, Math.abs(res[k])); }
+    const map = img(d => { for (let k = 0; k < W * H; k++) { d[k * 4] = 128 + q(off[k * 2] / mx); d[k * 4 + 1] = 128 + q(off[k * 2 + 1] / mx); d[k * 4 + 2] = 128; d[k * 4 + 3] = 255; } });
+    const fine = null && img(d => { for (let k = 0; k < W * H; k++) { d[k * 4] = 128 + q(res[k * 2] / rm); d[k * 4 + 1] = 128 + q(res[k * 2 + 1] / rm); d[k * 4 + 2] = 128; d[k * 4 + 3] = 255; } });
+    const mask = img(d => { for (let k = 0; k < W * H; k++) { d[k * 4] = d[k * 4 + 1] = d[k * 4 + 2] = 255; d[k * 4 + 3] = edge[k] * 255; } });
+    const cmap = img(d => { for (let k = 0; k < W * H; k++) { d[k * 4] = 128 + cro[k * 2] * 127; d[k * 4 + 1] = 128 + cro[k * 2 + 1] * 127; d[k * 4 + 2] = 128; d[k * 4 + 3] = 255; } });
+    return { map, fine, mask, cmap, scale: mx * 255 / 127, fscale: rm * 255 / 127 };
   }
   function lens(w, h, r, fx = 0) {
     w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h)); r = Math.min(Math.round(r), Math.floor(Math.min(w, h) / 2));
     // en botones chicos el color del borde se abre menos: si no, queda un anillo rojo
-    const CH = BASE.chroma * Math.min(1, Math.min(w, h) / 90), key = `L${w}x${h}x${r}x${fx}x${BASE.zoom}x${BASE.barrel}x${CH.toFixed(1)}x${BASE.blur}x${BASE.ab}`; if (cache.has(key)) return cache.get(key);
+    const CH = BASE.chroma * Math.min(1, Math.min(w, h) / 90), key = `L${w}x${h}x${r}x${fx}x${BASE.zoom}x${BASE.barrel}x${CH.toFixed(1)}x${BASE.blur}x${BASE.ab}x${devicePixelRatio}x${BASE.shape || ''}`; if (cache.has(key)) return cache.get(key);
     const { map, mask, cmap, scale } = lensMaps(w, h, r, fx), id = 'pk' + (n++), f = document.createElementNS(NS, 'filter');
     [['id', id], ['x', 0], ['y', 0], ['width', w], ['height', h], ['filterUnits', 'userSpaceOnUse'], ['primitiveUnits', 'userSpaceOnUse'], ['color-interpolation-filters', 'sRGB']].forEach(([a, v]) => f.setAttribute(a, v));
-    const ab = 1 + BASE.ab * .2, b0 = BASE.blur * 3.2, b1 = BASE.blur * (3.2 + 11.5);
-    f.innerHTML = `<feImage href="${map}" x="0" y="0" width="${w}" height="${h}" result="m" preserveAspectRatio="none"/>
-      <feImage href="${mask}" x="0" y="0" width="${w}" height="${h}" result="e" preserveAspectRatio="none"/>
-      <feImage href="${cmap}" x="0" y="0" width="${w}" height="${h}" result="cm" preserveAspectRatio="none"/>
-      <feDisplacementMap in="SourceGraphic" in2="m" scale="${(scale / ab).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dr0"/>
-      <feDisplacementMap in="SourceGraphic" in2="m" scale="${scale.toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dg"/>
-      <feDisplacementMap in="SourceGraphic" in2="m" scale="${(scale * ab).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="db0"/>
-      <feDisplacementMap in="dr0" in2="cm" scale="${(-CH).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dr"/>
-      <feDisplacementMap in="db0" in2="cm" scale="${CH.toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="db"/>
+    const b0 = BASE.blur * 3.2, b1 = BASE.blur * (3.2 + 11.5);
+    // liviano para que se mueva fluido: un solo desplazamiento, el color del borde solo si está encendido, y un difuminado corto
+    const disp = `<feImage href="${map}" x="0" y="0" width="${w}" height="${h}" result="m" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${scale.toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="dg"/>`;
+    const chroma = CH > .3 ? `<feImage href="${cmap}" x="0" y="0" width="${w}" height="${h}" result="cm" preserveAspectRatio="none"/>
+      <feDisplacementMap in="dg" in2="cm" scale="${(-CH).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dr"/>
+      <feDisplacementMap in="dg" in2="cm" scale="${CH.toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="db"/>
       <feColorMatrix in="dr" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="r"/>
       <feColorMatrix in="dg" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="g"/>
       <feColorMatrix in="db" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="b"/>
-      <feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen" result="rgb"/>
-      <feGaussianBlur in="rgb" stdDeviation="${(b0 / 2).toFixed(2)}" result="near"/>
-      <feGaussianBlur in="rgb" stdDeviation="${(b1 / 2).toFixed(2)}" result="far"/>
-      <feComposite in="far" in2="e" operator="in" result="farE"/><feComposite in="near" in2="e" operator="out" result="nearE"/>
-      <feMerge><feMergeNode in="nearE"/><feMergeNode in="farE"/></feMerge>`;
+      <feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen" result="rgb"/>` : `<feOffset in="dg" result="rgb"/>`;
+    f.innerHTML = disp + chroma + `<feGaussianBlur in="rgb" stdDeviation="${Math.max(.2, b0 / 2).toFixed(2)}"/>`;
     defs.append(f); const v = `url(#${id})`; cache.set(key, v); return v;
   }
   // el pozo de afuera: el fondo se curva hacia la cápsula, cada vez menos al alejarse
@@ -724,13 +744,13 @@ const WEB = (() => {
   // comillas tipográficas a rectas antes de buscar: "There’d" y "There'd" son la misma canción
   const plainQ = s => String(s).replace(/[\u2018\u2019\u201A\u2032]/g, "'").replace(/[\u201C\u201D\u201E\u2033]/g, '"').replace(/\s+/g, ' ').trim();
   const esc = s => plainQ(s).replace(/(["\\])/g, '\\$1');
-  const lang = () => S.wLang === 'Español' ? 'es' : S.wLang === 'Inglés' ? 'en' : (navigator.language || 'es').slice(0, 2);
+  const lang = () => S.wLang === 'Español' ? 'es' : S.wLang === 'Inglés' ? 'en' : (S.lang === 'English' ? 'en' : 'es'); // sigue el idioma de la app, no el de Windows
   const ttl = () => S.wTTL === 'Cada semana' ? 7 : S.wTTL === 'Cada tres meses' ? 90 : 30;
   async function wiki(qid) {
     const d = await getJSON(`https://www.wikidata.org/wiki/Special:EntityData/${qid}.json`);
     const e = d.entities && d.entities[qid]; if (!e) return {};
     const img = e.claims && e.claims.P18 && e.claims.P18[0].mainsnak.datavalue && e.claims.P18[0].mainsnak.datavalue.value;
-    const sl = e.sitelinks || {}; const L0 = lang(), site = S.wWiki === false ? null : sl[L0 + 'wiki'] ? L0 : sl.eswiki ? 'es' : sl.enwiki ? 'en' : null;
+    const sl = e.sitelinks || {}; const L0 = lang(), site = S.wWiki === false ? null : sl[L0 + 'wiki'] ? L0 : null; // solo en el idioma de la app: si no hay artículo en ese idioma, no se muestra en otro
     let bio = null, bioUrl = null, bioLang = null;
     if (site) {
       try { const s = await getJSON(`https://${site}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(sl[site + 'wiki'].title)}`); bio = s.extract || null; bioUrl = s.content_urls && s.content_urls.desktop && s.content_urls.desktop.page; bioLang = site; } catch (e) {}
@@ -880,7 +900,7 @@ const WEB = (() => {
     const p = PICK[akey(al)]; if (!p) return v;
     if (p.none) return { novinyl: true, picked: true };
     // "que Groma elija", pero con tu color o sin la foto del disco
-    if (p.auto) { if (!v) return v; const o = Object.assign({}, v, { photo: p.photo !== false }); if (p.color) Object.assign(o, { name: p.color, hex: hexOf(p.color), clear: /transparente|translúcido/.test(p.color), fx: null, colors: [p.color] }); return o; }
+    if (p.auto) { if (!v || v.err || v.novinyl) { if (!p.color) return v; v = { count: 1, black: 0, from: null, ed: null, src: 'tu elección', photo: false, picked: true }; } const o = Object.assign({}, v, { photo: p.photo !== false }); if (p.color) Object.assign(o, { name: p.color, hex: hexOf(p.color), clear: /transparente|translúcido/.test(p.color), fx: null, colors: [p.color] }); return o; }
     const c = p.color ? { name: p.color, hex: hexOf(p.color), clear: /transparente|translúcido/.test(p.color), fx: null } : p.c && p.c.name !== 'negro' ? p.c : null;
     const out = Object.assign({ count: (v && v.count) || 1, colors: c ? [c.name] : [], black: c ? 0 : 1 }, c || { name: 'negro', hex: '#0c0c0c' }, { from: p.year || null, ed: p.ed || null, src: 'tu elección', rel: p.rel || null, noart: !p.art, photo: p.photo !== false, picked: true });
     return out;
@@ -951,7 +971,7 @@ const WEB = (() => {
     song: t => S.wSong === false ? Promise.resolve(null) : get('so', (t.a + '|' + t.t).toLowerCase(), () => songRaw(t)),
     // el color del vinilo necesita saber primero dónde está el álbum en Discogs
     // en las cuadrículas la búsqueda es rápida (menos consultas); al abrir el álbum se completa
-    vinyl: (al, quick) => S.wVinyl === false ? Promise.resolve(null) : PICK[akey(al)] && !PICK[akey(al)].auto ? Promise.resolve(picked(al, peek('vi4', (peek('al', akey(al)) || {}).mbid))) : WEBALB(al, quick).then(w => { if (!w || !w.mbid) return null; const f = () => vinylRaw(w, quick).then(v => quick && v ? Object.assign(v, { quick: true }) : v); f.quick = !!quick; return get('vi4', w.mbid, f).then(v => { if (v) document.dispatchEvent(new CustomEvent('groma-vinyl', { detail: al.key })); return PICK[akey(al)] ? picked(al, v) : v; }); }),
+    vinyl: (al, quick) => S.wVinyl === false ? Promise.resolve(null) : PICK[akey(al)] && !PICK[akey(al)].auto ? Promise.resolve(picked(al, peek('vi4', (peek('al', akey(al)) || {}).mbid))) : WEBALB(al, quick).then(w => { if (!w || !w.mbid) return PICK[akey(al)] ? picked(al, null) : null; const f = () => vinylRaw(w, quick).then(v => quick && v ? Object.assign(v, { quick: true }) : v); f.quick = !!quick; return get('vi4', w.mbid, f).then(v => { if (v) document.dispatchEvent(new CustomEvent('groma-vinyl', { detail: al.key })); return PICK[akey(al)] ? picked(al, v) : v; }); }),
     peekVinyl: al => { const w = peek('al', akey(al)); const v = w && w.mbid ? peek('vi4', w.mbid) : null; return PICK[akey(al)] ? picked(al, v) : v; },
     pick: al => PICK[akey(al)] || null, setPick,
     // para la búsqueda de toda la biblioteca: qué tiene ya este álbum
@@ -979,7 +999,7 @@ const WEB = (() => {
   };
 })();
 // la línea de créditos que pide la licencia de Wikipedia
-const credit = (w, what) => h('p', { class: 'credit' }, w && w.bio ? 'Texto de Wikipedia, licencia CC BY-SA. ' : '', `Datos de ${what}.`, w && w.vinyl ? ' Color del vinilo de Discogs.' : '');
+const credit = (w, what) => h('p', { class: 'credit' }, (typeof bioOk === 'function' ? bioOk(w) : w && w.bio) ? 'Texto de Wikipedia, licencia CC BY-SA. ' : '', `Datos de ${what}.`, w && w.vinyl ? ' Color del vinilo de Discogs.' : '');
 
 /* ---------- el disco real: una foto del vinilo de internet, recortada en círculo ----------
    Cover Art Archive guarda fotos de cada edición. Las de tipo "Medium" son el disco; a veces la portada es una foto
@@ -1082,7 +1102,33 @@ const DISC = (() => {
     for (const rel of [...new Set([v.rel, ...(v.picked ? [] : v.cands || [])].filter(Boolean))]) { const d = await later(rel); if (d && d.img) { remember(al, rel); return d; } }
     return null;
   }
-  return { forAlbum, findFor, remember, forRelease, later, peek: rel => (rel && db[rel]) || null, fromImage, find };
+  // la contraportada y el lomo de una edición, solo si Cover Art Archive los tiene marcados como Back y Spine.
+  // Se guardan en los datos de Groma (la dirección de la foto), nunca en tus archivos; de a una edición por vez.
+  const SKEY = 'groma-sleeve'; const sdb = load(SKEY, {});
+  async function sideOf(rel) {
+    const have = sdb[rel]; if (have && Date.now() - have.at < 30 * 864e5) return have;
+    const out = { at: Date.now(), back: null, spine: null };
+    if (/^dg:/.test(rel)) { sdb[rel] = out; save(SKEY, sdb); return out; } // Discogs no dice cuál foto es la de atrás: mejor no adivinar
+    const j = await caa(rel); if (!j) return have || out; // sin respuesta: se reintenta la próxima vez
+    const ims = j.images || [], th = i => (i.thumbnails && (i.thumbnails['500'] || i.thumbnails.large)) || i.image;
+    const b = ims.find(i => (i.types || []).includes('Back')), sp = ims.find(i => (i.types || []).includes('Spine'));
+    if (b) out.back = th(b); if (sp) out.spine = th(sp);
+    sdb[rel] = out; save(SKEY, sdb); return out;
+  }
+  const sq = []; let sbusy = false;
+  async function spump() { if (sbusy) return; sbusy = true; while (sq.length) { const [rel, res] = sq.shift(); try { res(await sideOf(rel)); } catch (e) { res(null); } } sbusy = false; }
+  const sleeveRel = rel => !rel ? Promise.resolve(null) : sdb[rel] && Date.now() - sdb[rel].at < 30 * 864e5 ? Promise.resolve(sdb[rel]) : new Promise(res => { sq.push([rel, res]); spump(); });
+  // para un álbum: la edición elegida y, si no trae contraportada, hasta dos ediciones más del mismo disco
+  async function sleeve(al, v) {
+    if (!al || !v) return null; const rels = [...new Set([v.rel, ...(v.picked ? [] : (v.cands || []).slice(0, 2))].filter(Boolean))];
+    let got = { back: null, spine: null };
+    for (const rel of rels) { const d = await sleeveRel(rel); if (!d) continue; got = { back: got.back || d.back, spine: got.spine || d.spine }; if (got.back && got.spine) break; if (got.back && rel === v.rel) break; }
+    const img = async u => u ? getImg(u).catch(() => null) : null;
+    return { back: await img(got.back), spine: await img(got.spine) };
+  }
+  // olvida lo guardado de la contraportada y el lomo de esas ediciones, para buscarlas otra vez
+  const forgetSleeve = v => { if (!v) return; [v.rel, ...(v.cands || [])].filter(Boolean).forEach(r => { delete sdb[r]; }); save(SKEY, sdb); };
+  return { forAlbum, findFor, remember, forRelease, later, peek: rel => (rel && db[rel]) || null, fromImage, find, sleeve, forgetSleeve };
 })();
 
 /* ---------- tu biblioteca: canciones, álbumes, artistas, géneros y carpetas ---------- */
@@ -1110,7 +1156,8 @@ function fromName(x, roots) {
 function buildLibrary(lib) { if (typeof GNEAR !== "undefined") GNEAR = null;
   const tracks = [], albums = [], artists = [], genres = [];
   const albumKey = new Map(), artistKey = new Map(), genreKey = new Map(), byPath = new Map();
-  const src = (lib && lib.tracks) || [];
+  // con Navidrome conectado, sus canciones se suman a las de tus carpetas (solo se leen)
+  const src = ((lib && lib.tracks) || []).concat(typeof ND === 'object' && ND.status ? ND.records() : []);
   // si en la misma carpeta las otras canciones dicen un solo artista, las que no lo traen usan ese
   const dirArt = new Map(); src.forEach(x => { const a = realArtist(x.album_artist) || realArtist(x.artist); if (!a) return; const k = String(x.dir || ''); const set = dirArt.get(k) || new Set(); set.add(a.toLowerCase() + '\u0000' + a); dirArt.set(k, set); });
   const oneArt = d => { const set = dirArt.get(String(d || '')); if (!set || set.size !== 1) return null; return [...set][0].split('\u0000')[1]; };
@@ -1127,10 +1174,14 @@ function buildLibrary(lib) { if (typeof GNEAR !== "undefined") GNEAR = null;
     const fx = !(bare.artist || '').trim() && typeof FIXDB !== 'undefined' ? FIXDB[x.path] : null;
     const a = (bare.artist || '').trim() || (fx && fx.a) || guess.a || realArtist(x.album_artist) || oneArt(x.dir) || 'Artista desconocido';
     const aa = realArtist(x.album_artist) || a;
-    const al = (fx && fx.al) || (x.album || '').trim() || baseName(x.dir) || 'Sin álbum';
+    let al = (fx && fx.al) || (x.album || '').trim() || baseName(x.dir) || 'Sin álbum';
+    // un álbum que se llama solo "Disc 1" o "CD 2" toma el nombre de su carpeta, y los discos quedan juntos en un mismo álbum
+    const discM = /^(?:disc|disk|cd|disco)\s*(\d+)$/i.exec(al.trim());
+    if (discM) { const dn0 = +discM[1]; const here = baseName(x.dir) || ''; const par = /^(?:disc|disk|cd|disco)\s*\d+$/i.test(here.trim()) ? baseName(x.dir.replace(/[\\/][^\\/]*$/, '')) : here; if (par && !/^(?:disc|disk|cd|disco)\s*\d+$/i.test(par.trim())) { al = par; if (!x.disc_no) x.disc_no = dn0; } }
     const g = cleanGenre(x.genre);
     const t = { i: tracks.length, path: x.path, url: HAS ? TAURI.core.convertFileSrc(x.path) : x.path, t: (bare.title || '').trim() || (fx && fx.t) || guess.t || x.file_name, a, aa, alName: al, g, y: x.year || (fx && +fx.y) || 0, isrc: x.isrc || null, size: x.size || 0, br: x.bitrate || 0, sr: x.sample_rate || 0, bits: x.bit_depth || 0, untagged: !(bare.artist || '').trim(), guessA: guess.a || null, guessT: guess.t || null, fixed: !!fx,
       n: x.track_no || 0, dn: x.disc_no || 1, d: x.duration || 0, cover: x.cover || null, dir: x.dir, bpm: x.bpm > 30 && x.bpm < 260 ? Math.round(x.bpm) : 0, lyr: x.lyrics || null, added: x.added || 0, fname: x.file_name };
+    if (x.nd) { const id = x.nd; t.nd = id; Object.defineProperty(t, 'url', { get: () => ND.stream(id), enumerable: true }); }
     t.s = norm(`${t.t} ${a} ${al}`);
     tracks.push(t); byPath.set(t.path, t.i);
     // un álbum es artista + título: si el mismo álbum está en dos carpetas, se ve una sola vez. Tus archivos no se tocan
@@ -1221,9 +1272,11 @@ async function shrink(blob, size) {
 }
 function fetchCover(p) {
   if (!HAS) return Promise.resolve(new Blob([]));
+  if (String(p).startsWith('nd:cover:')) return invoke('nd_cover', { id: p.slice(9), size: 720 }).then(buf => new Blob([new Uint8Array(buf)]));
   return invoke('read_cover', { path: p }).then(buf => new Blob([buf]));
 }
 async function cachedCover(p, size) {
+  if (HAS && String(p).startsWith('nd:cover:')) { try { const b = await invoke('nd_cover', { id: p.slice(9), size }); return new Blob([new Uint8Array(b)]); } catch (e) { return null; } }
   if (HAS) {
     try {
       const bytes = await invoke('read_cover_thumbnail', { path: p, size });
@@ -1273,9 +1326,46 @@ function dupKbps(t) { return t.br || (t.size && t.d ? Math.round(t.size * 8 / t.
 function dupLossless(t) { return LOSSLESS.test(t.path) || (/\.(m4a|mp4)$/i.test(t.path) && dupKbps(t) > 600); }
 function DUPQ(t) { return (dupLossless(t) ? 100000 : 0) + (t.bits || 0) * 1000 + Math.min(dupKbps(t), 9999); }
 
+/* ---------- Navidrome: tu servidor de música, solo para leer ----------
+   La dirección, el usuario y la contraseña se escriben aquí en Groma y se guardan en el Administrador de credenciales de Windows.
+   Groma solo lee: trae la lista de canciones y las escucha desde el servidor. Nunca borra, cambia ni marca nada allá. */
+const ND = (() => {
+  let recs = load('groma-nd', null) || [], tpl = null, status = null;
+  const records = () => recs;
+  const stream = id => tpl ? tpl.replace('IDX', encodeURIComponent(id)) : '';
+  async function init() {
+    if (!HAS) return;
+    try { status = await invoke('nd_status'); } catch (e) { status = null; }
+    if (status) { try { tpl = await invoke('nd_media', { kind: 'stream', id: 'IDX' }); } catch (e) { tpl = null; } }
+    return status;
+  }
+  const num = v => (v == null || isNaN(+v) ? 0 : +v);
+  function map(x) {
+    const suf = String(x.suffix || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return { nd: x.id, path: `nd:${x.id}.${suf}`, file_name: `${x.title || x.id}.${suf}`, title: x.title || '', artist: x.artist || '', album: x.album || '', album_artist: x.displayAlbumArtist || x.albumArtist || '',
+      year: num(x.year), genre: x.genre || '', track_no: num(x.track), disc_no: num(x.discNumber) || 1, duration: num(x.duration), bitrate: num(x.bitRate), sample_rate: num(x.samplingRate), bit_depth: num(x.bitDepth),
+      size: num(x.size), cover: x.coverArt ? `nd:cover:${x.coverArt}` : null, dir: `Navidrome/${x.artist || ''}/${x.album || ''}`, added: x.created ? Date.parse(x.created) || 0 : 0 };
+  }
+  async function sync(onStep) {
+    const out = []; let off = 0;
+    for (let guard = 0; guard < 400; guard++) {
+      const raw = await invoke('nd_api', { endpoint: 'search3', params: [['query', ''], ['artistCount', '0'], ['albumCount', '0'], ['songCount', '500'], ['songOffset', String(off)]] });
+      const songs = ((JSON.parse(raw)['subsonic-response'] || {}).searchResult3 || {}).song || [];
+      songs.forEach(x => out.push(map(x))); off += songs.length; onStep && onStep(out.length);
+      if (songs.length < 500) break;
+    }
+    recs = out; save('groma-nd', recs); await init(); return out.length;
+  }
+  function forgetLocal() { recs = []; save('groma-nd', recs); tpl = null; status = null; }
+  return { records, stream, init, sync, forgetLocal, get status() { return status; } };
+})();
+ND.init();
+
 /* ---------- reproducción: dos reproductores, la siguiente ya cargada y fundido cruzado opcional ---------- */
 const P = { items: [], pos: -1, shuffle: false, repeat: 'off', groma: false, playing: false, peek: null, orig: null, counted: false };
 const decks = [new Audio(), new Audio()]; let deck = decks[0]; let fading = null;
+// las canciones se piden con permiso de lectura (CORS) desde el inicio: así Sala y el ecualizador pueden tomar el sonido sin dejarlo mudo
+decks.forEach(d => { d.crossOrigin = 'anonymous'; d.addEventListener('error', () => { if (d.crossOrigin && d.src && !/^(https?:\/\/)?(asset\.localhost|asset:)/.test(d.src) && !d._noCors) { d._noCors = true; const at = d.currentTime; d.removeAttribute('crossorigin'); d.load(); try { d.currentTime = at; } catch (e) {} if (d === deck && P.playing) d.play().catch(() => {}); } }); });
 const other = () => decks[deck === decks[0] ? 1 : 0];
 const curT = () => LIB.tracks[P.items[P.pos]];
 const vol = () => (S.muted ? 0 : S.vol);
@@ -1289,7 +1379,7 @@ function reportPlayError(d, error, action = 'reproducir') {
 }
 decks.forEach(d => {
   d.preload = 'auto';
-  d.addEventListener('ended', () => { if (d !== deck) return; if (fading && performance.now() - fading.t0 > fading.dur + 500) { fading.from.pause(); fading = null; } if (!fading) next(true); });
+  d.addEventListener('ended', () => { if (d !== deck) return; if (typeof GPAGE === 'object') GPAGE.ended(); if (fading && performance.now() - fading.t0 > fading.dur + 500) { fading.from.pause(); fading = null; } if (!fading) next(true); });
   d.addEventListener('timeupdate', () => { if (d !== deck) return; maybeFade(); countPlay(); gapless(); RLYR.tick(d.currentTime); ISLE.tick(); });
   d.addEventListener('play', () => { if (d === deck) { P.playing = true; uiPlay(); } });
   d.addEventListener('pause', () => { if (d === deck && !fading) { P.playing = false; uiPlay(); } });
@@ -1414,13 +1504,15 @@ function toggle() { if (P.pos < 0) { if (LIB.tracks.length) playList(LIB.order, 
 // Solo cambia la velocidad a la que Groma lee la canción: el archivo no se toca.
 const TT = { rate: 1, timer: 0, mode: null };
 const ttOn = () => S.turntable !== false && !document.documentElement.classList.contains('reduce');
+// la velocidad elegida en el tocadiscos (33, 45 o 78) y si se mantiene el tono
+const ttBase = () => (typeof SPEED === 'object' ? SPEED.RATE[S.ttSpeed || 33] || 1 : 1), ttKeep = () => S.keepPitch === true;
 const ttPitch = (d, keep) => { try { d.preservesPitch = keep; d.webkitPreservesPitch = keep; } catch (e) {} };
 function ttRun(mode, done) {
   clearInterval(TT.timer); const d = deck, dur = mode === 'stop' ? 1100 : 750, r0 = TT.rate, t0 = performance.now(); TT.mode = mode; ttPitch(d, false);
-  const end = () => { clearInterval(TT.timer); TT.timer = 0; TT.mode = null; if (mode === 'start' || d !== deck) { TT.rate = 1; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true); if (!fading && d === deck) d.volume = vol(); } done && done(d); };
+  const end = () => { clearInterval(TT.timer); TT.timer = 0; TT.mode = null; if (mode === 'start' || d !== deck) { TT.rate = 1; try { d.playbackRate = ttBase(); } catch (e) {} ttPitch(d, ttKeep()); if (!fading && d === deck) d.volume = vol(); } done && done(d); };
   // requestAnimationFrame puede detenerse al minimizar la ventana y dejar el audio a velocidad o volumen bajos.
   if (document.visibilityState !== 'visible') {
-    TT.rate = mode === 'stop' ? 0 : 1; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true);
+    TT.rate = mode === 'stop' ? 0 : 1; try { d.playbackRate = ttBase(); } catch (e) {} ttPitch(d, ttKeep());
     if (!fading && d === deck) d.volume = vol();
     TT.mode = null; done && done(d); return;
   }
@@ -1428,7 +1520,7 @@ function ttRun(mode, done) {
     const u = Math.min(1, (performance.now() - t0) / dur);
     // al soltar el motor frena rápido y se arrastra al final; al arrancar sube deformado y llega a su velocidad
     const r = mode === 'stop' ? r0 * Math.pow(1 - u, 1.35) : r0 + (1 - r0) * (1 - Math.pow(1 - u, 2.4));
-    TT.rate = r; try { d.playbackRate = Math.max(.0625, r); } catch (e) {}
+    TT.rate = r; try { d.playbackRate = Math.max(.0625, r * ttBase()); } catch (e) {}
     if (!fading) d.volume = vol() * Math.pow(Math.min(1, r * 3), .8);
     GRAV.kickSpin();
     if (u >= 1 || d !== deck) end();
@@ -1439,20 +1531,20 @@ function ttRun(mode, done) {
 function ttPause() {
   if (!ttOn() || deck.paused) { deck.pause(); return; }
   P.playing = false; uiPlay();
-  ttRun('stop', d => { if (d !== deck) return; d.pause(); TT.rate = 0; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true); if (!fading) d.volume = vol(); });
+  ttRun('stop', d => { if (d !== deck) return; d.pause(); TT.rate = 0; try { d.playbackRate = ttBase(); } catch (e) {} ttPitch(d, ttKeep()); if (!fading) d.volume = vol(); });
 }
 function ttPlay() {
   const d = deck;
   const failed = error => {
     if (d !== deck || !d.paused) return;
     if (TT.mode === 'start') { clearInterval(TT.timer); TT.timer = 0; TT.mode = null; }
-    TT.rate = 0; try { d.playbackRate = 1; } catch (e) {} ttPitch(d, true);
+    TT.rate = 0; try { d.playbackRate = ttBase(); } catch (e) {} ttPitch(d, ttKeep());
     if (!fading) d.volume = vol();
     reportPlayError(d, error, 'reanudar');
   };
   if (!ttOn()) { const pr = d.play(); if (pr && pr.catch) pr.catch(failed); return; }
   if (TT.mode !== 'stop') TT.rate = 0;
-  ttPitch(d, false); try { d.playbackRate = Math.max(.0625, TT.rate); } catch (e) {} if (!fading) d.volume = 0;
+  ttPitch(d, false); try { d.playbackRate = Math.max(.0625, TT.rate * ttBase()); } catch (e) {} if (!fading) d.volume = 0;
   const pr = d.play(); if (pr && pr.catch) pr.catch(failed);
   ttRun('start');
 }
@@ -1508,7 +1600,7 @@ function uiTrack() {
   const al = LIB.albums[t.al];
   if (al.cover) coverURL(al.cover).then(u => u && GRAV.palette(u)).then(c => { if (c && curT() === t) paintIconGlow(c); });
   // el color de fondo sigue a la canción en las páginas que no tienen portada propia, y la tarjeta de Inicio se pone al día
-  { const v = here().v; if (['home', 'songs', 'albums', 'genres', 'mix', 'search'].includes(v)) glow(al.cover);
+  { const v = here().v; if (['songs', 'albums', 'genres', 'mix', 'search'].includes(v)) glow(al.cover);
     if (v === 'home') { const old = document.querySelector('.keepw'); if (old) old.replaceWith(keepCard(t.i)); } }
   if (typeof MINI !== 'undefined') setTimeout(() => MINI.send(), 50);
   $('pTitle').textContent = t.t; $('pArtist').textContent = shortArtists(t.a); $('pArtist').title = t.a; $('pTitle').title = t.t; requestAnimationFrame(() => { marquee($('pTitle')); marquee($('pArtist')); });
@@ -1565,7 +1657,8 @@ if ('mediaSession' in navigator) {
 }
 
 // el color de la portada: la gota bajo Groma y la línea fina de la cápsula
-function paintIconGlow(c) { document.documentElement.style.setProperty('--pc0', c[0]); const pk = $('player')._pocket; if (pk) pk.tint(c[0]); }
+let PAL = null;
+function paintIconGlow(c) { PAL = c.slice(0, 4); document.documentElement.style.setProperty('--pc0', c[0]); const pk = $('player')._pocket; if (pk) pk.tint(c[0]); }
 
 // ---------- Groma: una mezcla del género de lo que suena, con canciones de muchos de tus artistas ----------
 // Géneros vecinos: los que comparten artistas con este, o palabras ("indie rock" y "rock").
@@ -1620,7 +1713,7 @@ const MINI = (() => {
   const dataURL = new Map(); let lastSent = 0, lyrSent = null;
   const toData = u => { if (!u) return Promise.resolve(null); if (dataURL.has(u)) return dataURL.get(u); const pr = fetch(u).then(r => r.blob()).then(b => new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(b); })).catch(() => null); dataURL.set(u, pr); if (dataURL.size > 20) dataURL.delete(dataURL.keys().next().value); return pr; };
   async function send() {
-    const t = curT(); const s = { title: t ? t.t : 'Nada sonando', artist: t ? shortArtists(t.a) : '', playing: !!P.playing, pos: deck.currentTime || 0, dur: deck.duration || (t && t.d) || 0, color: getComputedStyle(document.documentElement).getPropertyValue('--pc0').trim() || null, cover: null, vol: S.muted ? 0 : S.vol };
+    const t = curT(); const s = { title: t ? t.t : 'Nada sonando', artist: t ? shortArtists(t.a) : '', playing: !!P.playing, pos: deck.currentTime || 0, dur: deck.duration || (t && t.d) || 0, color: getComputedStyle(document.documentElement).getPropertyValue('--pc0').trim() || null, cover: null, vol: S.muted ? 0 : S.vol, pal: PAL };
     if (t) { const al = LIB.albums[t.al]; s.cover = await coverURL(al.cover, true).then(toData); const d = DISC.forAlbum(al, WEB.peekVinyl(al)); s.disc = d && d.img ? await toData(d.img).catch(() => d.img) : null; }
     // la letra con tiempos viaja una sola vez por canción; el mini la sigue con su propio reloj
     if (t && t.path !== lyrSent) { lyrSent = t.path; s.lkey = t.path; s.lyr = null;
@@ -1682,7 +1775,7 @@ const ISLE = (() => {
   let dY = 0, back = null;
   const spring = (t, w = 12, z = .62) => { if (t <= 0) return 0; const wd = w * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t)); };
   const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3);
-  const quiet = () => typeof reduce === 'function' ? reduce() : matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const quiet = () => typeof reduce === 'function' ? reduce() : document.documentElement.classList.contains('reduce');
   const mctx = document.createElement('canvas').getContext('2d');
   function build() {
     if (el) return; const main = document.querySelector('.main'); if (!main) return;
@@ -1852,6 +1945,8 @@ const GDROP = (() => {
     const n8 = Math.max(1, Math.ceil(dt * 480)), h = dt / n8;
     for (const n of P) { for (let s = 0; s < n8; s++) { const a = K * (goal[n] - st[n]) - C * vel[n]; vel[n] += a * h; st[n] += vel[n] * h; }
       if (Math.abs(goal[n] - st[n]) > .03 || Math.abs(vel[n]) > .6) moving = true; else { st[n] = goal[n]; vel[n] = 0; } }
+    // al abrir la letra no espera la cola del resorte: cuando la píldora ya está en su sitio, la isla entra
+    if (moving && mode === 'out' && onDone && st.p > .96 && Math.abs(goal.cy - st.cy) < 1.5 && Math.abs(goal.pw - st.pw) < 2.5) moving = false;
     paint();
     if (moving) raf = requestAnimationFrame(step); else { last = 0; if (!drag) mode = 'rest'; const f = onDone; onDone = null; if (f) f(); }
   }
@@ -1863,13 +1958,17 @@ const GDROP = (() => {
     to({ ...rest(), cy: G.y0 + 5 - eff, r: 14 + eff * .09, k: 22 + eff * .95 }, 'drag'); });
   function up(e) { if (!drag) return; const d = e.clientY - drag.y, moved = drag.moved; drag = null; hit.classList.remove('drag');
     if (d < -34 || !moved) openIsle(); else to(rest(), 'rest'); }
+  let handing = false;
   function openIsle() {
     const ib = ISLE.isleBox(), mr = box.getBoundingClientRect(); if (!ib) return;
     const py = ib.y - mr.top; mode = 'out';
     // se suelta de golpe: la gota sube con impulso, se abre en píldora y se separa de la barra
     vel.cy -= 260; vel.r += 30;
     to({ p: 1, cy: py, py, r: 16, pw: ib.w / 2, k: 1.5 }, 'out');
-    onDone = () => { ISLE.open(); visibleSet(false); st.p = 0; Object.assign(st, rest()); goal = { ...st }; paint(); };
+    // la isla aparece debajo y la píldora se desvanece encima: nunca queda un cuadro vacío entre las dos
+    onDone = () => { handing = true; ISLE.open(); const els = [box, cv], fade = !S.reduce && box.animate;
+      const done = () => { handing = false; visibleSet(false); els.forEach(e => { e.style.opacity = ''; }); st.p = 0; Object.assign(st, rest()); goal = { ...st }; paint(); };
+      if (!fade) return requestAnimationFrame(() => requestAnimationFrame(done)); requestAnimationFrame(() => { let n = 0; els.forEach(e => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'ease-out', fill: 'forwards' }).onfinish = () => { if (++n === els.length) { els.forEach(x => x.getAnimations().forEach(a => a.cancel())); done(); } }); }); };
   }
   function closeFrom(r) {
     build(); if (!box) return; visibleSet(true); fit(); const mr = box.getBoundingClientRect(), cy = r.top + r.height / 2 - mr.top;
@@ -1879,8 +1978,57 @@ const GDROP = (() => {
     to(rest(), 'in');
   }
   function visibleSet(on) { visible = on; box.classList.toggle('show', on); cv.classList.toggle('show', on); hit.classList.toggle('show', on); }
-  function show(on) { build(); if (!box) return; if (on === visible) return; if (on) { fit(); Object.assign(st, rest()); P.forEach(n => vel[n] = 0); st.cy = G.y0 + 16; goal = { ...st }; visibleSet(true); to(rest(), 'rest'); } else if (mode !== 'out' && mode !== 'in') visibleSet(false); }
+  function show(on) { build(); if (!box) return; if (on === visible) return; if (on) { fit(); Object.assign(st, rest()); P.forEach(n => vel[n] = 0); st.cy = G.y0 + 16; goal = { ...st }; visibleSet(true); to(rest(), 'rest'); } else if (mode !== 'out' && mode !== 'in' && !handing) visibleSet(false); }
   return { show, closeFrom };
+})();
+
+// ---------- 0.3.52: la cápsula del tocadiscos ----------
+// En la cápsula queda lo básico (disco, anterior, tocar, siguiente, barra y volumen). Aleatorio, repetir, Groma, letra y cola
+// flotan encima como botones redondos; el mini reproductor y Sonando en grande van en el ⋯.
+const TTCAP = (() => {
+  const pl = $('player'); if (!pl || pl._tt) return null; pl._tt = true;
+  ['prev', 'play', 'next'].forEach(id => $(id) && $(id).classList.add('tts'));
+  const LYR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4.5"/></svg>';
+  const lyrB = h('button', { id: 'lyrFloat', 'aria-label': 'Letra', title: 'Letra', 'aria-pressed': 'false', html: LYR });
+  lyrB.addEventListener('click', () => {
+    const tabL = $('tabL'), rb = $('rightBtn'), shown = rb && rb.getAttribute('aria-pressed') === 'true', onL = tabL && tabL.getAttribute('aria-pressed') === 'true';
+    if (shown && onL) { rb && rb.click(); } else { if (!shown && rb) rb.click(); tabL && tabL.click(); }
+    setTimeout(syncL, 60);
+  });
+  const syncL = () => { const rb = $('rightBtn'), tabL = $('tabL'); lyrB.setAttribute('aria-pressed', String(!!(rb && rb.getAttribute('aria-pressed') === 'true' && tabL && tabL.getAttribute('aria-pressed') === 'true'))); };
+  [$('tabL'), $('tabQ'), $('rightBtn')].forEach(b => b && new MutationObserver(syncL).observe(b, { attributes: true, attributeFilter: ['aria-pressed'] }));
+  const fl = h('div', { class: 'pfloat', role: 'group', 'aria-label': 'Modo y paneles' });
+  [$('shuf'), $('rep'), $('gromaBtn'), lyrB, $('rightBtn')].forEach(b => { if (!b) return; b.classList.remove('ibtn'); fl.append(b); });
+  pl.parentNode.insertBefore(fl, pl.nextSibling);
+  const more = h('button', { id: 'pMore', 'aria-label': 'Más', title: 'Más', 'aria-haspopup': 'menu', 'aria-expanded': 'false', html: ICON.more });
+  const pop = h('div', { class: 'ppop hide', role: 'menu', 'aria-label': 'Más' });
+  [$('miniBtn'), $('pMax')].forEach(b => { if (!b) return; b.classList.remove('ibtn'); b.setAttribute('role', 'menuitem'); b.append(h('span', null, b.getAttribute('aria-label').replace(', siempre encima', ''))); pop.append(b); b.addEventListener('click', () => close()); });
+  const vIn = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': 'Volumen' });
+  const vRow = h('div', { class: 'pvol' }, h('span', null, 'Volumen'), vIn);
+  const vPaint = () => { vIn.value = Math.round(S.vol * 100); vIn.style.setProperty('--v', vIn.value + '%'); };
+  vIn.addEventListener('input', () => { setVol(vIn.value / 100); vIn.style.setProperty('--v', vIn.value + '%'); });
+  pop.append(vRow);
+  // si la ventana es angosta y los botones redondos no caben, van aquí dentro con el mismo efecto
+  const fRow = h('div', { class: 'pfrow', role: 'group', 'aria-label': 'Modo y paneles' });
+  const fPaint = () => { fRow.replaceChildren(...[...fl.children].map(b => { const c = h('button', { 'aria-label': b.getAttribute('aria-label') || '', title: b.getAttribute('aria-label') || '', 'aria-pressed': b.getAttribute('aria-pressed') || 'false', html: b.innerHTML }); c.addEventListener('click', () => { b.click(); setTimeout(fPaint, 80); }); return c; })); };
+  pop.prepend(fRow);
+  // los mismos botones, también dentro de la cápsula (para el acomodo sin botones flotantes)
+  const pord = h('div', { class: 'pord', role: 'group', 'aria-label': 'Modo y paneles' });
+  setTimeout(() => [...fl.children].forEach(o => { const b = h('button', { 'aria-label': o.getAttribute('aria-label') || '', title: o.getAttribute('aria-label') || '', html: o.innerHTML, onclick: () => o.click() }); const cp = () => b.setAttribute('aria-pressed', o.getAttribute('aria-pressed') || 'false'); new MutationObserver(cp).observe(o, { attributes: true, attributeFilter: ['aria-pressed'] }); cp(); pord.append(b); }), 0);
+  pl.querySelector('.extra').prepend(pord);
+  pl.querySelector('.extra').append(more); document.body.append(pop);
+  const close = () => { pop.classList.add('hide'); more.setAttribute('aria-expanded', 'false'); };
+  more.addEventListener('click', e => { e.stopPropagation(); if (!pop.classList.contains('hide')) return close(); const vv = $('vol'); pop.classList.toggle('novol', !vv || !vv.offsetWidth); vPaint(); const nf = fl.classList.contains('hide') || !fl.offsetWidth; pop.classList.toggle('nofloat', nf); if (nf) fPaint(); pop.classList.remove('hide'); more.setAttribute('aria-expanded', 'true');
+    const r = more.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight; pop.style.left = Math.max(8, Math.min(innerWidth - pw - 8, r.right - pw)) + 'px'; pop.style.top = (r.top - ph - 10) + 'px'; });
+  document.addEventListener('pointerdown', e => { if (!pop.contains(e.target) && e.target !== more && !more.contains(e.target)) close(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  // los botones redondos siguen el borde derecho de la cápsula, justo encima
+  const place = () => { if (!pl.offsetWidth) return; const par = pl.offsetParent || pl.parentNode; fl.style.right = (par.clientWidth - pl.offsetLeft - pl.offsetWidth + 4) + 'px'; fl.style.bottom = (par.clientHeight - pl.offsetTop + 12) + 'px'; fl.classList.toggle('hide', pl.offsetWidth < 360); };
+  new ResizeObserver(place).observe(pl); addEventListener('resize', place); setTimeout(place, 300);
+  // la cápsula cambia de ancho y de lugar con animación (al abrir la cola o la letra): los botones la siguen cuadro a cuadro, sin saltar
+  let lastR = '', still = 0; const watch = () => { const r = pl.getBoundingClientRect(), k = Math.round(r.right) + ',' + Math.round(r.top); if (k !== lastR) { lastR = k; still = 0; place(); } else still++; requestAnimationFrame(watch); };
+  requestAnimationFrame(watch);
+  syncL(); return { place, close };
 })();
 
 /* ---------- sonido: mono, balance, igualar volumen y ecualizador ----------
@@ -1888,7 +2036,7 @@ const GDROP = (() => {
 const FX = (() => {
   let ctx = null, nodes = null;
   const EQ = { 'Sin cambios': [0, 0, 0], 'Más graves': [5, 0, -1], 'Voces': [-2, 4, 1], 'Más agudos': [-1, 0, 5], 'Volumen bajo': [4, 1, 3] };
-  function need() { return S.mono || Math.abs(S.balance || 0) > 0.01 || S.norm === 'Suave' || (S.eq && S.eq !== 'Sin cambios'); }
+  function need() { return S.mono || Math.abs(S.balance || 0) > 0.01 || S.norm === 'Suave' || (S.eq && S.eq !== 'Sin cambios') || !!S.sala; }
   function build() {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const bass = ctx.createBiquadFilter(); bass.type = 'lowshelf'; bass.frequency.value = 200;
@@ -1898,8 +2046,12 @@ const FX = (() => {
     const pan = ctx.createStereoPanner();
     const mono = ctx.createGain(); mono.channelCount = 1; mono.channelCountMode = 'explicit'; mono.channelInterpretation = 'speakers';
     const thru = ctx.createGain();
-    bass.connect(mid); mid.connect(treb); treb.connect(comp); comp.connect(pan); pan.connect(thru); thru.connect(ctx.destination);
-    nodes = { bass, mid, treb, comp, pan, mono, thru };
+    // Sala: la señal seca sigue igual y en paralelo va una copia por la respuesta de una sala (convolución).
+    // A la copia se le quitan los graves (filtro de 150 Hz) para que no embarre, y al final un limitador suave cuida el volumen.
+    const dry = ctx.createGain(), hp = ctx.createBiquadFilter(), conv = ctx.createConvolver(), wet = ctx.createGain(), lim = ctx.createDynamicsCompressor();
+    hp.type = 'highpass'; hp.frequency.value = 150; hp.Q.value = .7; wet.gain.value = 0; lim.threshold.value = -3; lim.knee.value = 6; lim.ratio.value = 8; lim.attack.value = .003; lim.release.value = .25;
+    bass.connect(mid); mid.connect(treb); treb.connect(comp); comp.connect(dry); dry.connect(pan); comp.connect(hp); hp.connect(conv); conv.connect(wet); wet.connect(pan); pan.connect(thru); thru.connect(lim); lim.connect(ctx.destination);
+    nodes = { bass, mid, treb, comp, pan, mono, thru, dry, hp, conv, wet, lim };
     decks.forEach(d => { const src = ctx.createMediaElementSource(d); src.connect(bass); d._src = src; });
   }
   function apply() {
@@ -1909,6 +2061,9 @@ const FX = (() => {
     nodes.bass.gain.value = b; nodes.mid.gain.value = m; nodes.treb.gain.value = t;
     const c = nodes.comp; if (S.norm === 'Suave') { c.threshold.value = -24; c.ratio.value = 3; c.knee.value = 24; c.attack.value = 0.01; c.release.value = 0.3; } else { c.threshold.value = 0; c.ratio.value = 1; c.knee.value = 0; }
     nodes.pan.pan.value = clamp(S.balance || 0, -1, 1);
+    // la sala elegida: se arma una sola vez por tipo y se mezcla con la señal seca
+    const room = ROOMS[S.salaType] ? S.salaType : 'Arena'; if (S.sala && nodes.conv._room !== room) { nodes.conv.buffer = impulse(ctx, ROOMS[room]); nodes.conv._room = room; }
+    const mix = S.sala ? ROOMS[room].mix : 0, tt = ctx.currentTime; nodes.wet.gain.setTargetAtTime(mix, tt, .08); nodes.dry.gain.setTargetAtTime(S.sala ? 1 - mix * .35 : 1, tt, .08);
     // mono: los dos canales se juntan en uno y salen por ambos lados
     nodes.pan.disconnect(); nodes.mono.disconnect();
     if (S.mono) { nodes.pan.connect(nodes.mono); nodes.mono.connect(nodes.thru); } else nodes.pan.connect(nodes.thru);
@@ -1916,6 +2071,23 @@ const FX = (() => {
   }
   document.addEventListener('pointerdown', () => { if (ctx && ctx.state === 'suspended') ctx.resume(); }, { passive: true });
   return { apply, EQ };
+})();
+// salas: duración de la cola, reflexiones tempranas y cuánto se mezcla
+// bien distintas entre sí: un club chico y seco, un teatro con cuerpo y una arena con eco largo
+const ROOMS = { Club: { len: .7, pre: .006, decay: 4.6, mix: .16 }, Teatro: { len: 1.9, pre: .018, decay: 2.6, mix: .3 }, Arena: { len: 3.8, pre: .05, decay: 1.7, mix: .44 } };
+// una respuesta de sala hecha aquí mismo (ruido que se apaga, estéreo y con reflexiones tempranas): no se descarga nada
+function impulse(ctx, r) {
+  const sr = ctx.sampleRate, n = Math.floor(sr * r.len), buf = ctx.createBuffer(2, n, sr);
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); let seed = 1234 + c * 999; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 * 2 - 1; };
+    const p0 = Math.floor(r.pre * sr); for (let i = p0; i < n; i++) { const t = (i - p0) / sr; d[i] = rnd() * Math.pow(1 - (i - p0) / (n - p0), r.decay) * (t < .002 ? t / .002 : 1); }
+    [.011, .019, .027, .041, .053].forEach((e, k) => { const j = Math.floor((r.pre + e * (1 + c * .07)) * sr); if (j < n) d[j] += (k % 2 ? -1 : 1) * (.5 - k * .07); }); }
+  return buf;
+}
+// velocidad del tocadiscos: 33 normal, 45 y 78 más rápidas. Con "mantener el tono" cambia el ritmo y la voz se queda igual
+const SPEED = (() => {
+  const RATE = { 33: 1, 45: 45 / 33.333, 78: 78 / 33.333, slow: .82 };
+  function apply() { const r = RATE[S.ttSpeed || 33] || 1, keep = S.ttSpeed === 'slow' ? false : S.keepPitch === true; decks.forEach(d => { d.defaultPlaybackRate = r; d.playbackRate = r; d.preservesPitch = keep; d.webkitPreservesPitch = keep; }); }
+  return { apply, RATE };
 })();
 
 /* ---------- el bajo de lo que suena, para la gota de neodimio ----------
@@ -1955,6 +2127,7 @@ const BASS = (() => {
   }
   return { level, follow };
 })();
+SPEED.apply();
 
 /* ---------- rutas, atrás y adelante ---------- */
 const NAV = { stack: [{ v: 'home' }], i: 0 };
@@ -1995,10 +2168,10 @@ window.addEventListener('resize', () => { lists.forEach(l => l.paint(true)); pla
 
 function render(anim, restore) {
   const st = here(); lists = [];
-  page.replaceChildren(); page.className = 'page';
+  page.replaceChildren(); page.className = 'page'; GPAGE.leave(st.v);
   if (anim && !S.reduce) { void page.offsetWidth; page.classList.add('enter'); }
   if (st.v !== 'search' && document.activeElement !== $('q')) { $('q').value = ''; closeFind(); }
-  const V = { home: vHome, songs: vSongs, artists: vArtists, artist: vArtist, albums: vAlbums, album: vAlbum, genres: vGenres, genre: vGenre, folders: vFolders, folder: vFolder, playlist: vPlaylist, search: vSearch, unplayed: vUnplayed, mix: vMix, moss: vMoss }[st.v] || vHome;
+  const V = { home: vHome, songs: vSongs, artists: vArtists, artist: vArtist, albums: vAlbums, album: vAlbum, genres: vGenres, genre: vGenre, folders: vFolders, folder: vFolder, playlist: vPlaylist, search: vSearch, unplayed: vUnplayed, mix: vMix, moss: vMoss, groma: vGroma }[st.v] || vHome;
   if (!LIB.tracks.length && !['home'].includes(st.v)) emptyLib(); else V(st);
   scroller.scrollTop = restore ? (st.y || 0) : 0;
   lists.forEach(l => l.paint(true)); requestAnimationFrame(() => lists.forEach(l => l.paint(true)));
@@ -2054,16 +2227,28 @@ function glow(coverPath) {
 }
 
 /* ---------- piezas comunes ---------- */
+// la bio de Wikipedia solo se muestra en el idioma de la app (las guardadas en otro idioma se esconden)
+const bioOk = w => !!(w && w.bio && S.wWiki !== false && (!w.bioLang || w.bioLang === (S.wLang === 'Español' ? 'es' : S.wLang === 'Inglés' ? 'en' : S.lang === 'English' ? 'en' : 'es')));
 function header(title, sub, ...bar) { page.append(h('h1', { class: 'title' }, title)); if (sub) page.append(h('p', { class: 'sub' }, sub)); if (bar.length) page.append(h('div', { class: 'bar' }, ...bar)); }
 // en la página de un álbum, las pistas van en números romanos
 const roman = v => { v = v | 0; if (v <= 0 || v > 3999) return v ? String(v) : ''; let o = ''; [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].forEach(([a, r]) => { while (v >= a) { o += r; v -= a; } }); return o; };
 const pill = (label, icon, act, cls) => { const b = h('button', { class: 'pill' + (cls ? ' ' + cls : ''), onclick: act }, icon ? ic(icon) : null, label); if (cls !== 'pri' && cls !== 'danger') GRAV.glass(b, 0.8); GRAV.pull(b, 3); return b; };
+// al cambiar de Cuadrícula a Lista o a Cajón, cada álbum viaja desde donde estaba hasta su lugar nuevo (la portada se vuelve lomo)
+function viewSnap() { const m = new Map(); if (S.reduce) return m; page.querySelectorAll('[data-alk]').forEach(e => { const r = e.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight && r.width) m.set(e.dataset.alk, r); }); return m; }
+function viewMorph(snap) {
+  if (S.reduce || !snap.size) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => { let k = 0;
+    page.querySelectorAll('[data-alk]').forEach(e => { const r = e.getBoundingClientRect(); if (!(r.bottom > 0 && r.top < innerHeight && r.width) || k > 70) return; const o = snap.get(e.dataset.alk);
+      if (o && !e.classList.contains('crec')) e.animate([{ transformOrigin: 'top left', transform: `translate(${o.left - r.left}px, ${o.top - r.top}px) scale(${o.width / r.width}, ${o.height / r.height})`, opacity: .6 }, { transformOrigin: 'top left', transform: 'none', opacity: 1 }], { duration: 560, delay: Math.min(k++, 30) * 8, easing: 'cubic-bezier(.34,1.3,.64,1)', fill: 'backwards' });
+      else e.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: Math.min(k++, 30) * 12, easing: 'ease-out', fill: 'backwards' }); }); }));
+}
 function viewSeg(key) {
   // primero corre el líquido hasta el botón y luego cambia la vista
-  const set = (v, ev) => { if (S.view[key] === v) return; S.view[key] = v; saveS(); const g = ev.currentTarget.parentNode; g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); setTimeout(() => render(false, true), S.reduce ? 0 : 230); };
+  const set = (v, ev) => { if (S.view[key] === v) return; S.view[key] = v; saveS(); const g = ev.currentTarget.parentNode; g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); setTimeout(() => { const snap = viewSnap(); render(false, true); viewMorph(snap); }, S.reduce ? 0 : 230); };
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Tipo de vista' },
     h('button', { 'aria-pressed': String(S.view[key] === 'grid'), onclick: e => set('grid', e), 'aria-label': 'Cuadrícula' }, ic('grid'), 'Cuadrícula'),
-    h('button', { 'aria-pressed': String(S.view[key] === 'list'), onclick: e => set('list', e), 'aria-label': 'Lista' }, ic('list'), 'Lista'));
+    h('button', { 'aria-pressed': String(S.view[key] === 'list'), onclick: e => set('list', e), 'aria-label': 'Lista' }, ic('list'), 'Lista'),
+    key === 'albums' && typeof CRATE !== 'undefined' ? h('button', { 'aria-pressed': String(S.view[key] === 'crate'), onclick: e => set('crate', e), 'aria-label': 'Cajón' }, ic('disc'), 'Cajón') : null);
   GRAV.liquidGroup(seg, 'x'); return seg;
 }
 function sortSel(key, opts) {
@@ -2089,7 +2274,7 @@ const VQ = []; let vqBusy = false;
 async function vqPump() { if (vqBusy) return; vqBusy = true; while (VQ.length) { const f = VQ.shift(); try { await f(); } catch (e) {} } vqBusy = false; }
 const vio = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; vio.unobserve(e.target); const f = e.target._vfetch; if (f) { VQ.push(f); vqPump(); } }), { rootMargin: '200px' });
 function albumCard(al, round) {
-  const c = h('div', { class: 'card vcard', tabindex: 0, draggable: 'true' });
+  const c = h('div', { class: 'card vcard', tabindex: 0, draggable: 'true', 'data-alk': al.key });
   const cv = coverBox('cv', al.cover, al.t);
   c.addEventListener('pointerenter', () => al.tracks.length && warmTrack(al.tracks[0]), { passive: true });
   cv.append(h('button', { class: 'play', 'aria-label': `Reproducir ${al.t}`, html: ICON.play, onclick: e => { e.stopPropagation(); playList(al.tracks); } }));
@@ -2177,14 +2362,15 @@ function songList(list, o = {}) {
     const top = wrap.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     const v0 = clamp(Math.floor(-top / RH) - 10, 0, list.length), v1 = clamp(Math.ceil((scroller.clientHeight - top) / RH) + 10, 0, list.length);
     if (!force && v0 === a0 && v1 === a1) return; a0 = v0; a1 = v1;
-    win.style.transform = `translateY(${v0 * RH}px)`;
+    win.style.transform = `translateY(${v0 * RH}px)`; win._v0 = v0;
     const rows = []; for (let k = v0; k < v1; k++) rows.push(row(list[k], k));
     win.replaceChildren(...rows);
+    if (win._emerge) win._emerge(rows, v0); // una animación de entrada en curso sigue en las filas nuevas
   } };
   const cur = () => curT();
   function row(i, k) {
     const t = LIB.tracks[i], playing = cur() === t, al = LIB.albums[t.al];
-    const n = h('span', { class: 'n' }); if (playing) n.append(S.ferro === false ? h('span', { class: 'bars' + (P.playing ? '' : ' paused') }, h('i'), h('i'), h('i')) : FERRO.make()); else if (o.trackNo) { n.textContent = roman(t.n); n.classList.add('rom'); if (t.n) n.setAttribute('aria-label', `Pista ${t.n}`); } else n.textContent = k + 1;
+    const n = h('span', { class: 'n' }); if (playing) n.append(S.ferro === false ? h('span', { class: 'bars' + (P.playing ? '' : ' paused') }, h('i'), h('i'), h('i')) : FERRO.make()); else if (o.trackNo) { n.textContent = roman(t.n || (o.playList ? o.playList.indexOf(i) + 1 : k + 1)); n.classList.add('rom'); if (t.n) n.setAttribute('aria-label', `Pista ${t.n}`); } else n.textContent = k + 1;
     const fav = isFav(t.path);
     const st = h('button', { class: 'st' + (fav ? ' on' : ''), 'aria-label': fav ? 'Quitar de Favoritas' : 'Agregar a Favoritas', html: fav ? ICON.starOn : ICON.star, onclick: e => { e.stopPropagation(); toggleFav(t.path); L.paint(true); } });
     const sub = o.album && t.a === al.a ? null : t.a;
@@ -2225,7 +2411,8 @@ function vHome() {
   const hr = new Date().getHours(), hello = hr < 12 ? 'Buenos días' : hr < 19 ? 'Buenas tardes' : 'Buenas noches';
   // lo que suena ahora; si no suena nada, lo último que escuchaste
   const last = curT() ? curT().i : HIST.length ? LIB.byPath.get(HIST[0][0]) : null;
-  glow(last != null ? LIB.albums[LIB.tracks[last].al].cover : null);
+  appGlow(null); // en Inicio no hay luz de color: se queda solo en Álbumes; aquí van las burbujas
+  if (typeof METAL !== 'undefined') { const m = METAL.make(); if (m) page.append(m); }
   if (!LIB.tracks.length) { header(hello, null); emptyLib(); return; }
   header(hello, `${plural(LIB.tracks.length, 'canción', 'canciones')}, ${plural(LIB.albums.length, 'álbum', 'álbumes')} y ${plural(LIB.artists.length, 'artista', 'artistas')} en tu biblioteca.`,
     pill('Reproducir al azar', 'shuffle', () => playList(LIB.order, 0, true), 'pri'), pill('Tu mix', null, () => go({ v: 'mix' })));
@@ -2263,7 +2450,7 @@ function keepCard(i) {
   const pos = al.tracks.indexOf(i), after = al.tracks.slice(pos + 1, pos + 7);
   const why = h('p', { class: 'why' }, `Es la canción ${pos + 1} de ${plural(al.tracks.length, 'canción', 'canciones')} de ${al.t}${al.y ? `, que salió en ${al.y}` : ''}. ${plays(i) ? `La escuchaste ${plural(plays(i), 'vez', 'veces')}.` : 'Todavía no la escuchas entera.'}`);
   const cred = h('span');
-  WEB.artist(r).then(w => { if (w && w.bio && S.wWiki !== false && why.isConnected) { why.append(' ', w.bio.split('. ')[0] + '.'); cred.replaceChildren(credit(w, 'MusicBrainz')); } });
+  WEB.artist(r).then(w => { if (w && bioOk(w) && why.isConnected) { why.append(' ', w.bio.split('. ')[0] + '.'); cred.replaceChildren(credit(w, 'MusicBrainz')); } });
   const card = h('div', { class: 'keep' }, coverBox('cv', al.cover, al.t, true),
     h('div', null, h('p', { class: 'k' }, 'Sigue escuchando'), h('h3', null, t.t), h('p', { class: 'who' }, h('a', { class: 'lnk', onclick: () => go({ v: 'artist', k: r.key }), title: t.a }, shortArtists(t.a)), ', ', h('a', { class: 'lnk', onclick: () => go({ v: 'album', k: al.key }) }, al.t)), why,
       h('div', { class: 'bar', style: { margin: 0 } }, pill('Seguir', 'play', () => playList(al.tracks, pos), 'pri'), pill('Groma', 'groma', () => { playList(al.tracks, pos); setGroma(true); })), cred),
@@ -2353,7 +2540,7 @@ function featCard(r) {
   bio.textContent = `${plural(r.albums.length, 'álbum', 'álbumes')} y ${plural(all.length, 'canción', 'canciones')} en tu biblioteca.`;
   const card = h('div', { class: 'feat', tabindex: 0 }, bg, cv, h('div', null, h('p', { class: 'k' }, 'Recomendado para ti'), h('h3', null, r.name), bio,
     h('div', { class: 'bar', style: { margin: 0 } }, pill('Reproducir', 'play', e => { e.stopPropagation(); playList(all); }, 'pri'), pill('Aleatorio', 'shuffle', e => { e.stopPropagation(); playList(all, 0, true); }))));
-  WEB.artist(r).then(w => { if (!w || !card.isConnected) return; if (w.bio && S.wWiki !== false) bio.textContent = w.bio.split('. ').slice(0, 2).join('. ') + '.'; if (w.img && S.wPhoto !== false) { bg.style.backgroundImage = `url("${w.img}")`; const im = h('img', { src: w.img, alt: '', class: 'ok', style: { objectPosition: 'center 25%' } }); cv.append(im); } });
+  WEB.artist(r).then(w => { if (!w || !card.isConnected) return; if (bioOk(w)) bio.textContent = w.bio.split('. ').slice(0, 2).join('. ') + '.'; if (w.img && S.wPhoto !== false) { bg.style.backgroundImage = `url("${w.img}")`; const im = h('img', { src: w.img, alt: '', class: 'ok', style: { objectPosition: 'center 25%' } }); cv.append(im); } });
   card.addEventListener('click', () => go({ v: 'artist', k: r.key }));
   GRAV.hold(card, e => ctxTracks(e, all, r.name, { artist: r }));
   return card;
@@ -2379,7 +2566,8 @@ function vAlbums() {
   const f = { title: (a, b) => cmp(a.t, b.t), year: (a, b) => b.y - a.y || cmp(a.t, b.t), added: (a, b) => b.added - a.added, plays: (a, b) => albumPlays(b) - albumPlays(a), artist: (a, b) => cmp(a.a, b.a) || a.y - b.y || cmp(a.t, b.t) }[k] || ((a, b) => cmp(a.a, b.a));
   const list = LIB.albums.slice().sort(f);
   header('Álbumes', plural(list.length, 'álbum', 'álbumes'), h('span', { class: 'sp' }), sortSel('albums', [['artist', 'Artista'], ['title', 'Título'], ['year', 'Año'], ['added', 'Agregados hace poco'], ['plays', 'Más escuchados']]), viewSeg('albums'));
-  if (S.view.albums === 'list') page.append(gridOf(list, al => listRow(al.cover, al.t, al.t, al.a, [al.y || '', plural(al.tracks.length, 'canción', 'canciones')].filter(Boolean).join(', '), () => go({ v: 'album', k: al.key }), false, e => ctxTracks(e, al.tracks, al.t, { album: al })), 'lrows'));
+  if (S.view.albums === 'list') { page.append(gridOf(list, al => Object.assign(listRow(al.cover, al.t, al.t, al.a, [al.y || '', plural(al.tracks.length, 'canción', 'canciones')].filter(Boolean).join(', '), () => go({ v: 'album', k: al.key }), false, e => ctxTracks(e, al.tracks, al.t, { album: al })), { _k: al.key }), 'lrows')); page.querySelectorAll('.lrow').forEach(r => { if (r._k) r.dataset.alk = r._k; }); }
+  else if (S.view.albums === 'crate' && typeof CRATE !== 'undefined') page.append(CRATE.view(list));
   else page.append(gridOf(list, al => albumCard(al)));
 }
 // una fecha de MusicBrainz (2000, 2000-05 o 2000-05-02) dicha como se dice
@@ -2418,18 +2606,30 @@ function vAlbum(st) {
   const art = h('div', { class: 'vart peek', 'data-al': al.i }, disc, coverBox('cv', al.cover, al.t, true));
   // el disco gira solo si suena este álbum, y frena con peso al pausar
   GRAV.spin(disc, () => P.playing && !!curT() && curT().al === al.i, 33.3, () => !!curT() && curT().al === al.i);
-  const hero = h('div', { class: 'hero' }, art, h('div', null, h('p', { class: 'k' }, 'Álbum'), h('h1', { class: 'title' }, al.t),
+  const hero = h('div', { class: 'hero' }, art, h('div', null, h('p', { class: 'k' }, 'Álbum'), h('h1', { class: 'title' + (al.t.length > 36 ? ' xl' : al.t.length > 20 ? ' l' : '') }, al.t),
     h('p', { class: 'sub' }, h('a', { onclick: () => go({ v: 'artist', k: r.key }) }, al.a), [al.y || null, plural(al.tracks.length, 'canción', 'canciones'), fmtLong(al.d), al.g].filter(Boolean).map(x => `, ${x}`).join(''))));
   page.append(hero);
   const facts = h('div', { class: 'facts' }), bio = h('p', { class: 'bio' }), more = h('span'), cred = h('span');
   hero.lastChild.append(facts);
-  const fill = w => { if (!w || !hero.isConnected) return; const mbOn = S.wMb !== false; const f = mbOn ? [w.type === 'Album' ? 'Álbum de estudio' : w.type === 'EP' ? 'EP' : w.type === 'Single' ? 'Sencillo' : w.type, w.date ? `Salió ${fmtDay(w.date)}` : null, w.label || null, al.discs > 1 ? `${al.discs} discos` : null, ...(w.genres || [])].filter(Boolean) : []; const vc = WEB.peekVinyl(al); if (vc && S.wVinyl !== false) f.push(vinylLine(vc)); facts.replaceChildren(...f.map(x => h('span', null, x))); if (w.bio && S.wWiki !== false) { bio.textContent = w.bio; if (w.bioUrl) more.replaceChildren(h('a', { class: 'bio-more', onclick: () => openURL(w.bioUrl) }, 'Leer más en Wikipedia')); } cred.replaceChildren(credit(w, 'MusicBrainz')); };
+  const fill = w => { if (!w || !hero.isConnected) return; const mbOn = S.wMb !== false; const f = mbOn ? [w.type === 'Album' ? 'Álbum de estudio' : w.type === 'EP' ? 'EP' : w.type === 'Single' ? 'Sencillo' : w.type, w.date ? `Salió ${fmtDay(w.date)}` : null, w.label || null, al.discs > 1 ? `${al.discs} discos` : null, ...(w.genres || [])].filter(Boolean) : []; const vc = WEB.peekVinyl(al); if (vc && S.wVinyl !== false) f.push(vinylLine(vc)); facts.replaceChildren(...f.map(x => h('span', null, x))); if (bioOk(w)) { bio.textContent = w.bio; if (w.bioUrl) more.replaceChildren(h('a', { class: 'bio-more', onclick: () => openURL(w.bioUrl) }, 'Leer más en Wikipedia')); } cred.replaceChildren(credit(w, 'MusicBrainz')); };
   const paint = v => { if (!v || !disc.isConnected) return; setVinyl(disc, v, al); useVinylCover(art.querySelector('.cv'), v); fill(WEB.peekAlbum(al)); };
   fill(WEB.peekAlbum(al)); paint(WEB.peekVinyl(al)); WEB.album(al).then(w => { fill(w); return WEB.vinyl(al); }).then(paint);
   page.append(bio, more);
   page.append(h('div', { class: 'bar' }, pill('Reproducir', 'play', () => playList(al.tracks), 'pri'), pill('Aleatorio', 'shuffle', () => playList(al.tracks, 0, true)), pill('Groma', 'groma', () => { if (!al.tracks.includes(P.items[P.pos])) playList(al.tracks); setGroma(!P.groma); }),
     pill('Ver el vinilo', 'disc', () => art.classList.toggle('out')), HAS && S.web !== false ? pill('Guardar en tus archivos', 'edit', () => saveToFiles(al)) : null, h('button', { class: 'ibtn', 'aria-label': 'Más opciones', html: ICON.more, onclick: e => ctxTracks(e, al.tracks, al.t, { album: al }) })));
-  if (al.discs > 1) {
+  if (S.sides !== false && al.tracks.length >= 4) {
+    // Lado A y Lado B, como un vinilo: cada disco se parte en dos caras; el corte va donde las dos duran lo más parecido
+    const by = new Map(); al.tracks.forEach(i => { const d = al.discs > 1 ? LIB.tracks[i].dn : 1; if (!by.has(d)) by.set(d, []); by.get(d).push(i); });
+    let side = 0; const L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const mins = list => { const m = Math.round(list.reduce((s, i) => s + (LIB.tracks[i].d || 0), 0) / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+    const face = list => { const ch = L[side++] || '?'; page.append(h('div', { class: 'lado' + (side > 1 ? ' next' : '') }, h('b', null, `Lado ${ch}`), h('span', null, `${plural(list.length, 'canción', 'canciones')}, ${mins(list)}`)), songList(list, { album: true, trackNo: true, playList: al.tracks })); };
+    by.forEach(list => {
+      if (list.length < 2) return face(list);
+      const tot = list.reduce((s, i) => s + (LIB.tracks[i].d || 0), 0); let acc = 0, cut = 1, best = Infinity;
+      for (let k = 1; k < list.length; k++) { acc += LIB.tracks[list[k - 1]].d || 0; const diff = Math.abs(tot - 2 * acc); if (diff < best) { best = diff; cut = k; } }
+      face(list.slice(0, cut)); face(list.slice(cut));
+    });
+  } else if (al.discs > 1) {
     const by = new Map(); al.tracks.forEach(i => { const d = LIB.tracks[i].dn; if (!by.has(d)) by.set(d, []); by.get(d).push(i); });
     by.forEach((list, d) => { page.append(h('p', { class: 'disc' }, `Disco ${d}`)); page.append(songList(list, { album: true, trackNo: true, playList: al.tracks })); });
   } else page.append(songList(al.tracks, { album: true, trackNo: true }));
@@ -2454,7 +2654,7 @@ function vArtist(st) {
     if (w.img && S.wPhoto !== false) { art.classList.add('web'); showImg(w.img); }
     const f = S.wMb === false ? [] : [w.type === 'Group' ? 'Grupo' : w.type === 'Person' ? 'Solista' : null, w.country, w.begin ? `Desde ${w.begin.slice(0, 4)}` : null, ...(w.tags || [])].filter(Boolean);
     facts.replaceChildren(...f.map(x => h('span', null, x)));
-    if (w.bio && S.wWiki !== false) { bio.textContent = w.bio; if (w.bioUrl) more.replaceChildren(h('a', { class: 'bio-more', onclick: () => openURL(w.bioUrl) }, 'Leer más en Wikipedia')); }
+    if (bioOk(w)) { bio.textContent = w.bio; if (w.bioUrl) more.replaceChildren(h('a', { class: 'bio-more', onclick: () => openURL(w.bioUrl) }, 'Leer más en Wikipedia')); }
     cred.replaceChildren(credit(w, 'MusicBrainz'));
   };
   fill(WEB.peekArtist(r)); WEB.artist(r).then(fill);
@@ -2540,9 +2740,9 @@ function vMix() {
 }
 document.querySelectorAll('#nav2 button').forEach(b => b.addEventListener('click', () => {
   const a = b.dataset.act;
-  if (a === 'unplayed' || a === 'mix') go({ v: a });
+  if (a === 'unplayed' || a === 'mix' || a === 'groma') go({ v: a });
   else if (a === 'shuffle') { if (LIB.tracks.length) playList(LIB.order, 0, true); }
-  else if (a === 'groma') { if (P.pos < 0 && LIB.tracks.length) playList(LIB.order, 0, true); setGroma(!P.groma); }
+  else if (a === 'groma') go({ v: 'groma' });
 }));
 
 /* ---------- Buscar ---------- */
@@ -2638,12 +2838,12 @@ async function saveToFiles(al) {
 // lo que respondió write_tags: cuántos quedaron guardados y cuáles no (y por qué), en palabras simples
 function tagResult(res) {
   let r; try { r = JSON.parse(res); } catch (e) { r = { done: +String(res).split('|')[1] || 0, failed: [] }; }
-  const n = r.done || 0, bad = r.failed || [];
-  if (!bad.length) { toast(`Listo: revisé ${plural(n, 'archivo', 'archivos')} y los datos ya están guardados. Puedes deshacerlo en Ajustes > Datos de internet.`, 4200); return r; }
+  const n = r.done || 0, bad = r.failed || [], gone = r.gone ? ` ${plural(r.gone, 'canción ya no estaba y se quitó', 'canciones ya no estaban y se quitaron')} de la lista.` : '';
+  if (!bad.length) { toast((n ? `Listo: revisé ${plural(n, 'archivo', 'archivos')} y los datos ya están guardados. Puedes deshacerlo en Ajustes > Datos de internet.` : '') + gone, 5200); return r; }
   const body = h('div', null, h('p', null, n ? `${plural(n, 'archivo quedó guardado', 'archivos quedaron guardados')}. ${plural(bad.length, 'archivo no se pudo guardar', 'archivos no se pudieron guardar')}; esos quedaron como estaban:` : `Ningún archivo se pudo guardar. Todos quedaron como estaban:`),
     h('ul', { class: 'failist' }, ...bad.slice(0, 60).map(f => h('li', null, h('b', null, f.file), `: ${f.why}${f.restored === false ? '. No pude dejarlo como estaba; puedes deshacerlo en Ajustes > Datos de internet' : ''}.`))),
-    bad.length > 60 ? h('p', { class: 'sub' }, `Y ${num(bad.length - 60)} más.`) : null);
-  confirmBox('Algunos archivos no se guardaron', body, 'Entendido', () => {});
+    bad.length > 60 ? h('p', { class: 'sub' }, `Y ${num(bad.length - 60)} más.`) : null, gone ? h('p', { class: 'sub' }, gone.trim()) : null);
+  confirmBox('Algunos archivos no se guardaron', body, 'Entendido', null);
   return r;
 }
 
@@ -2882,6 +3082,101 @@ function mossName(c, text) {
   }
 }
 
+/* ---------- Groma: una página propia. Eliges un género, el agujero negro se lo traga y te devuelve una lista con lo que ya tienes ----------
+   La lista se queda en la página hasta que termine de sonar; puedes sacar más, tocarla desde aquí, guardarla o marcar favoritas. */
+const GPAGE = (() => {
+  const KEY = 'groma-page';
+  let st = null; try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { st = null; }
+  const save = () => { try { if (st) localStorage.setItem(KEY, JSON.stringify(st)); else localStorage.removeItem(KEY); } catch (e) {} };
+  const idxs = () => (st && st.paths || []).map(p => LIB.byPath && LIB.byPath.get(p)).filter(i => i != null);
+  let glow = null, raf = 0, orbit = null;
+  function ensureGlow() {
+    if (glow) return; const main = scroller.parentNode;
+    // el color gira con una capa que rota (la tarjeta de video lo hace sin redibujar), así no le quita fluidez al resto
+    glow = h('div', { class: 'gp-glow', 'aria-hidden': 'true' }, h('i', { class: 'gp-soft' }, h('b')), h('i', { class: 'gp-ring' }, h('b'))); main.append(glow);
+  }
+  function leave(v) { if (v === 'groma') return; cancelAnimationFrame(raf); raf = 0; if (glow) { glow.remove(); glow = null; } if (orbit) { cancelAnimationFrame(orbit); orbit = null; } }
+  // elige canciones del género: pesan más las que escuchas y tus favoritas, sin repetir artista seguido
+  function pick(gi, n, skip) {
+    const have = new Set(skip || []), gk = LIB.genres[gi].key, pool = LIB.genres[gi].tracks.filter(i => !have.has(i) && LIB.tracks[i] && LIB.tracks[i].dup == null && norm(LIB.tracks[i].g || '') === gk); // solo las que de verdad dicen ese género (una copia puede traer otro)
+    const w = pool.map(i => { const t = LIB.tracks[i]; let x = Math.random() + .15; x *= 1 + Math.min(2, Math.log1p(PC[t.path] || 0) * .45); if (isFav(t.path)) x *= 1.6; return [i, x]; }).sort((a, b) => b[1] - a[1]);
+    const out = [], lastArt = []; for (const [i] of w) { const a = LIB.tracks[i].ar; if (lastArt.slice(-2).includes(a) && w.length > n * 2) continue; out.push(i); lastArt.push(a); if (out.length >= n) break; }
+    return out;
+  }
+  function genres() { return LIB.genres.map((g, i) => [g, i]).filter(([g]) => g.name && g.name !== 'Sin género' && g.tracks.length >= 4).sort((a, b) => b[0].tracks.length - a[0].tracks.length).slice(0, 8); }
+  // las canciones salen del agujero: nacen chicas y borrosas en su centro y bajan a su lugar
+  // va dos cuadros después de dibujar: la tabla vuelve a dibujar sus filas en el primer cuadro, y si se animaban antes, se perdía la animación
+  function emerge(rows, hole, from, gap = 380) {
+    if (S.reduce || !hole || !rows.length) return;
+    // La tabla vuelve a dibujar sus filas varias veces al abrirse, y cada vez las cambia por filas nuevas.
+    // Por eso la animación no se pone en las filas: queda guardada en la tabla, y cada fila que se dibuja retoma su parte.
+    const win = rows[0].parentElement; if (!win) return;
+    const t0 = performance.now(), D = 700, last = from + 40;
+    const apply = (rs, v0) => {
+      const now = performance.now() - t0; if (now > (last - from) * gap + D) { win._emerge = null; return; }
+      const hr = hole.getBoundingClientRect(); if (!hr.width) return; const cx = hr.left + hr.width / 2, cy = hr.top + hr.height / 2;
+      rs.forEach((r, j) => { const k = v0 + j; if (k < from) return; const d = (k - from) * gap; if (now >= d + D) return;
+        const b = r.getBoundingClientRect(); const dx = cx - (b.left + b.width / 2), dy = cy - (b.top + b.height / 2);
+        const a = r.animate([{ transform: `translate(${dx}px, ${dy}px) scale(.08, .2)`, opacity: 0, filter: 'blur(8px)' }, { opacity: 1, offset: .3 }, { transform: 'none', opacity: 1, filter: 'blur(0)' }], { duration: D, delay: d, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' });
+        a.currentTime = now; // retoma donde iba, aunque la fila sea nueva
+      });
+    };
+    win._emerge = apply;
+    apply([...win.children], win._v0 || 0);
+    // el agujero late un poco cada vez que escupe una canción (lo que se ve en pantalla)
+    rows.slice(0, 14).forEach((r, k) => hole.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 260, delay: k * gap, easing: 'ease-out' }));
+  }
+  // al revés: las canciones vuelven al agujero, la última primero
+  function swallow(rows, hole) {
+    if (S.reduce || !hole || !rows.length) return Promise.resolve(); const hr = hole.getBoundingClientRect(), cx = hr.left + hr.width / 2, cy = hr.top + hr.height / 2;
+    const vis = rows.filter(r => { const b = r.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; }), gap = Math.min(70, 900 / Math.max(1, vis.length));
+    rows.forEach(r => { if (!vis.includes(r)) r.style.opacity = 0; });
+    const anims = vis.reverse().map((r, k) => { const b = r.getBoundingClientRect(); const dx = cx - (b.left + b.width / 2), dy = cy - (b.top + b.height / 2);
+      hole.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.1)' }, { transform: 'scale(1)' }], { duration: 240, delay: k * gap + 380, easing: 'ease-out' });
+      return r.animate([{ transform: 'none', opacity: 1, filter: 'blur(0)' }, { transform: `translate(${dx}px, ${dy}px) scale(.08, .2)`, opacity: 0, filter: 'blur(8px)' }], { duration: 520, delay: k * gap, easing: 'cubic-bezier(.55,0,.8,.2)', fill: 'forwards' }).finished; });
+    return Promise.all(anims).catch(() => {});
+  }
+  function view() {
+    ensureGlow(); page.classList.add('gpage');
+    const hole = h('div', { class: 'gp-hole', 'aria-hidden': 'true' }, h('i'));
+    const top = h('div', { class: 'gp-top' }), stage = h('div', { class: 'gp-stage' }, hole), list = h('div', { class: 'gp-list' });
+    page.append(h('p', { class: 'gp-sub' }, 'Elige un género: el agujero negro se lo traga y te devuelve una lista con lo que ya tienes.'), top, stage, list);
+    const L = idxs();
+    if (!L.length) {
+      // los géneros giran alrededor del agujero quieto
+      const gs = genres(); if (!gs.length) { stage.append(h('p', { class: 'sub' }, 'Aún no hay géneros con suficientes canciones.')); return; }
+      const labels = gs.map(([g, gi], i) => { const b = h('button', { class: 'gp-g', onclick: () => choose(gi, b) }, g.name); stage.append(b); if (!S.reduce) b.animate([{ opacity: 0, filter: 'blur(6px)' }, { opacity: .85, filter: 'blur(0)' }], { duration: 500, delay: 150 + i * 60, easing: 'ease-out', fill: 'backwards' }); return b; });
+      if (!S.reduce) hole.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 600, easing: 'cubic-bezier(.22,1,.36,1)' });
+      const t0 = performance.now(); const spin = t => { const W = stage.clientWidth, cx = W / 2, cy = hole.offsetTop + hole.offsetHeight / 2, rx = Math.min(300, W * .32), ry = 84, a0 = S.reduce ? 0 : (t - t0) / 1000 * .3;
+        labels.forEach((b, i) => { if (b._gone) return; const a = a0 + i / labels.length * Math.PI * 2; b.style.left = (cx + Math.cos(a) * rx) + 'px'; b.style.top = (cy + Math.sin(a) * ry) + 'px'; });
+        orbit = S.reduce ? null : requestAnimationFrame(spin); };
+      orbit = requestAnimationFrame(spin);
+      function choose(gi, b) {
+        labels.forEach(x => { x._gone = true; x.disabled = true; if (x !== b) x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }); });
+        const hr = hole.getBoundingClientRect(), br = b.getBoundingClientRect();
+        const go2 = () => { st = { gi, name: LIB.genres[gi].name, paths: pick(gi, 12).map(i => LIB.tracks[i].path) }; save(); GPAGE._fresh = true; render(false); };
+        if (S.reduce) return go2();
+        b.animate([{ transform: 'translate(-50%,-50%)' }, { transform: `translate(calc(-50% + ${hr.left + hr.width / 2 - br.left - br.width / 2}px), calc(-50% + ${hr.top + hr.height / 2 - br.top - br.height / 2}px)) scale(.1)`, opacity: .2 }], { duration: 650, easing: 'cubic-bezier(.55,0,.8,.2)', fill: 'forwards' }).onfinish = go2;
+      }
+      return;
+    }
+    if (orbit) { cancelAnimationFrame(orbit); orbit = null; }
+    top.append(h('p', { class: 'gp-name' }, `${st.name}: ${plural(L.length, 'canción', 'canciones')} de tu música`),
+      h('div', { class: 'gp-acts' },
+        pill('Reproducir', 'play', () => playList(L, 0), 'pri'),
+        pill('Sacar más', 'plus', () => { const more = pick(st.gi, 8, L); if (!more.length) return toast('Ya salieron todas las de ese género.'); st.paths.push(...more.map(i => LIB.tracks[i].path)); save(); const n0 = L.length; render(false); requestAnimationFrame(() => requestAnimationFrame(() => emerge([...page.querySelectorAll('.gp-list .trow')].slice(n0), page.querySelector('.gp-hole'), n0))); }),
+        pill('Guardar como playlist', null, () => { const pl = newPl(`Groma: ${st.name}`, L); toast(`Guardé ${pl.name}.`); }),
+        pill('Favoritas', null, () => { L.forEach(i => { if (!isFav(LIB.tracks[i].path)) toggleFav(LIB.tracks[i].path); }); toast('Las marqué como favoritas.'); render(false); }),
+        pill('Otra vez', null, () => { swallow([...page.querySelectorAll('.gp-list .trow')], hole).then(() => { st = null; save(); GPAGE._intro = true; render(false); }); })));
+    list.append(songList(L, { numbered: true }));
+    { const fresh = GPAGE._fresh; GPAGE._fresh = false; requestAnimationFrame(() => requestAnimationFrame(() => emerge([...page.querySelectorAll('.gp-list .trow')], hole, 0, fresh ? 380 : 70))); }
+  }
+  // la lista se va cuando termina de sonar
+  function ended() { const L = idxs(); if (!L.length) return; const last = L[L.length - 1]; if (P.items && P.items[P.pos] === last && P.pos === P.items.length - 1) { st = null; save(); } }
+  return { view, leave, ended, get st() { return st; }, set fresh(v) { GPAGE._fresh = v; } };
+})();
+function vGroma() { if (GPAGE.st && !GPAGE.st.shown) { GPAGE.st.shown = true; GPAGE._fresh = true; } GPAGE.view(); }
+
 /* ---------- Sonando: la cápsula se abre en toda la ventana y vuelve a cerrarse en ella ---------- */
 const TAGRX = /\[\d+:\d+(?:[.:,]\d+)?\]|<\d+:\d+(?:[.:,]\d+)?>/g;
 const cleanLrc = s => String(s).replace(/^\[(ar|ti|al|au|by|offset|length|re|ve|tool|#):.*\]\s*$/gim, '').replace(TAGRX, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
@@ -2946,16 +3241,173 @@ const NOW = (() => {
   const moreBtn = h('button', { class: 'nmore', 'aria-label': 'Más opciones', title: 'Más opciones', html: ICON.more, onclick: e => menu(e) });
   const ndrag = h('div', { class: 'ndrag', 'data-tauri-drag-region': '' });
   if (HAS && TAURI.window && TAURI.window.getCurrentWindow) ndrag.addEventListener('dblclick', () => TAURI.window.getCurrentWindow().toggleMaximize());
-  const el = h('div', { class: 'now hide', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Sonando' }, bg, h('div', { class: 'nveil' }), ndrag, grab, mini, stage,
+  const el = h('div', { class: 'now tt hide', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Sonando' }, bg, h('div', { class: 'nveil' }), ndrag, grab, mini, stage,
     h('div', { class: 'nbody' },
       h('div', { class: 'nleft' }, h('div', { class: 'nart' }, disc, cover),
         h('div', { class: 'nmeta' }, title, h('p', null, artist, ' · ', album)),
         h('div', { class: 'prog nprog' }, tNow, seek, tEnd),
         h('div', { class: 'ctl nctl' }, btn(ICON.shuffle, 'Aleatorio', () => setShuffle(!P.shuffle), 'on-dot nshuf'), btn('<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zm3.5 7L19 5v14z"/></svg>', 'Anterior', prev), pp, btn('<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5l9.5 7L5 19z"/></svg>', 'Siguiente', () => next(false)), btn(ICON.groma, 'Groma', () => setGroma(!P.groma), 'on-dot ngroma')),
-        h('div', { class: 'nbottom' }, vol2, h('div', { class: 'nright-btns' }, paneBtns, moreBtn))),
+        h('div', { class: 'nbottom' }, vol2, h('div', { class: 'nright-btns' }, paneBtns, moreBtn)), h('div', { class: 'nqual' })),
       h('div', { class: 'nright' }, lyr, infoP, upnext)));
   document.body.append(el);
   GRAV.spin(disc, () => P.playing && open, 33.3, () => open);
+  // ---------- 0.3.52: Sonando con el tocadiscos Groma ----------
+  // El tocadiscos del modelo 3D en capas (base, plato y brazo) con el vinilo del álbum encima. Sus piezas funcionan:
+  // el piloto toca y pausa, 33 y 45 cambian la velocidad (45 otra vez es 78), y el brazo se arrastra para ir a otra parte.
+  // La portada se pone encima con un clic y el tocadiscos se oscurece detrás.
+  const TTV = (() => {
+    const REST = -24, START = -2, END = 20, RPM = { 33: 33.3, 45: 45, 78: 78, slow: 27.3 };
+    const img = (cls, src) => h('img', { class: cls, src, alt: '', draggable: 'false' });
+    const plate = img('tplate', 'tt/plato.webp'), arm = img('tarm', 'tt/brazo.webp');
+    const tdisc = h('div', { class: 'ndisc tdisc', 'aria-hidden': 'true' }, h('span'));
+    const lamp = h('button', { class: 'thot tlamp', 'aria-label': 'Tocar o pausar' });
+    const k33 = h('button', { class: 'thot tk33', 'aria-label': 'Velocidad 33' }), k45 = h('button', { class: 'thot tk45', 'aria-label': 'Velocidad 45 (otra vez: 78)' });
+    const kLab = h('span', { class: 'tklab' });
+    const armHit = h('div', { class: 'tarmhit', role: 'slider', 'aria-label': 'Brazo: arrástralo para ir a otra parte de la canción', tabindex: 0 });
+    const dim = h('i', { class: 'tdim' }), bigCv = h('button', { class: 'tbigcv', 'aria-label': 'Quitar la portada' });
+    const deckBox = h('div', { class: 'tdeck' }, img('tbase', 'tt/base.webp'), plate, tdisc, h('i', { class: 'tglow' }), lamp, k33, k45, kLab, arm, armHit, dim);
+    const left = h('div', { class: 'tleft' }, deckBox, bigCv);
+    const Q = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">';
+    const IQ = { hr: Q + '<path d="M2 12c1.2-5 2.4-5 3.6 0s2.4 5 3.6 0 2.4-5 3.6 0 2.4 5 3.6 0 2.4-5 3.6 0"/><path d="M19.5 3.5v3M18 5h3"/></svg>', ll: Q + '<path d="M2 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/><circle cx="22" cy="12" r=".9" fill="currentColor"/></svg>',
+      fmt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M8.5 15c.8-2.5 1.6-2.5 2.4 0s1.6 2.5 2.4 0 1.6-2.5 2.4 0" stroke-linecap="round"/></svg>' };
+    const badges = h('div', { class: 'tq' }), thumb = h('button', { class: 'tthumb', 'aria-label': 'Poner la portada encima' });
+    const tt = h('h2', { class: 'ttitle' }), tsub = h('p', { class: 'tsub' });
+    const tabs = h('div', { class: 'ttabs', role: 'group', 'aria-label': 'Qué mostrar' }), sides = h('div', { class: 'tsides' }), tlyr = h('div', { class: 'tlyr' }), tq = h('div', { class: 'tqueue' });
+    const TABS = [['sides', 'Caras'], ['lyr', 'Letra'], ['q', 'Lo que sigue']];
+    TABS.forEach(([k, l]) => tabs.append(h('button', { 'aria-pressed': 'false', onclick: () => setTab(k) }, l)));
+    const right = h('div', { class: 'tright' }, h('div', { class: 'tthd' }, thumb, h('div', { class: 'ttext' }, tt, tsub, badges)), tabs, h('div', { class: 'tpanes' }, sides, tlyr, tq));
+    const sala = h('button', { class: 'tts tsala', 'aria-label': 'Sala: eco de concierto', 'aria-pressed': 'false', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 18c3-8 15-8 18 0"/><path d="M7 18c1.6-3.6 8.4-3.6 10 0"/><circle cx="12" cy="18" r="1.2" fill="currentColor"/></svg>' });
+    const prevB = h('button', { class: 'tts tprev', 'aria-label': 'Anterior', html: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zm3.5 7L19 5v14z"/></svg>', onclick: () => prev() });
+    const nextB = h('button', { class: 'tts tnext', 'aria-label': 'Siguiente', html: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5l9.5 7L5 19z"/></svg>', onclick: () => next() });
+    const lampS = h('i', { class: 'tt-lamp' });
+    const playB = h('button', { class: 'tts tplay', 'aria-label': 'Reproducir', html: ICON.play, onclick: () => toggle() });
+    const bar = h('div', { class: 'tbar' }, lampS, prevB, playB, nextB);
+    // los modos del tocadiscos, también abajo: 33, 45 (otra vez 78), slowed, y los de la cápsula (aleatorio, repetir, Groma)
+    const mb = (cls, label, inner, fn) => { const b = h('button', { class: 'tts tmb ' + cls, 'aria-label': label, title: label, 'aria-pressed': 'false', html: inner, onclick: fn }); return h('div', { class: 'tmw' }, b, h('span', { class: 'tml' }, label)); };
+    const SLOWIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15c2.5-5 5.5-5 8 0s5.5 5 8 0"/><path d="M4 9h3M17 9h3"/></svg>';
+    const m33 = mb('m33', '33', '<b>33</b>', () => speed(33)), m45 = mb('m45', '45', '<b>45</b>', () => speed((S.ttSpeed || 33) === 45 ? 78 : 45)), mSlow = mb('mslow', 'Slowed', SLOWIC, () => speed(S.ttSpeed === 'slow' ? 33 : 'slow'));
+    const mirror = id => { const o = $(id); if (!o) return null; const w = mb('mm', o.getAttribute('aria-label') || '', o.innerHTML, () => o.click()), b = w.firstChild; const cp = () => b.setAttribute('aria-pressed', o.getAttribute('aria-pressed') || 'false'); new MutationObserver(cp).observe(o, { attributes: true, attributeFilter: ['aria-pressed'] }); cp(); w.lastChild.textContent = ({ shuf: 'Aleatorio', rep: 'Repetir', gromaBtn: 'Groma' })[id] || w.lastChild.textContent; return w; };
+    const modes = h('div', { class: 'tmodes', role: 'group', 'aria-label': 'Modos del tocadiscos' }, m33, m45, mSlow, h('i', { class: 'tmsep' }));
+    const modes2 = h('div', { class: 'tmodes', role: 'group', 'aria-label': 'Orden' });
+    setTimeout(() => ['shuf', 'rep', 'gromaBtn'].forEach(id => { const w = mirror(id); if (w) modes2.append(w); }), 0);
+    // fila simplificada: velocidad en un solo control, Sala con su piloto y el orden como íconos sin aro
+    const spd = h('div', { class: 'tspd', role: 'group', 'aria-label': 'Velocidad' }, ...[['33', 33], ['45', 45], ['Slowed', 'slow']].map(([l, k]) => h('button', { 'aria-pressed': 'false', 'data-k': String(k), onclick: () => speed(k === 45 && (S.ttSpeed || 33) === 45 ? 78 : k) }, l)));
+    const knob = h('button', { class: 'tknob', 'aria-label': 'Velocidad', onclick: () => { const o = [33, 45, 78, 'slow'], c = S.ttSpeed || 33; speed(o[(o.indexOf(c) + 1) % o.length]); } }, h('i', { class: 'tkn' }), h('span', { class: 'tkm m1' }, '33'), h('span', { class: 'tkm m2' }, '45'), h('span', { class: 'tkm m3' }, '78'), h('span', { class: 'tkm m4' }, 'S'));
+    const salaT = h('button', { class: 'tsalt', 'aria-pressed': 'false', 'aria-label': 'Sala: eco de concierto', onclick: () => sala.click() }, h('i'), h('span', null, 'Sala'));
+    const ord = h('div', { class: 'tord', role: 'group', 'aria-label': 'Orden' });
+    setTimeout(() => ['shuf', 'rep', 'gromaBtn'].forEach(id => { const o = $(id); if (!o) return; const b = h('button', { 'aria-label': o.getAttribute('aria-label') || '', title: o.getAttribute('aria-label') || '', html: o.innerHTML, onclick: () => o.click() }); const cp = () => b.setAttribute('aria-pressed', o.getAttribute('aria-pressed') || 'false'); new MutationObserver(cp).observe(o, { attributes: true, attributeFilter: ['aria-pressed'] }); cp(); ord.append(b); }), 0);
+    const simp = h('div', { class: 'tsimp' }, spd, knob, salaT, ord);
+    bar.classList.add('tbv-a');
+    const view = h('div', { class: 'nttv lay-mesa' }, left, right, bar);
+    el.append(view);
+    // la barra de tiempo, el volumen y la letra son los mismos de Sonando, solo cambian de lugar
+    bar.append(el.querySelector('.nprog')); bar.append(modes); bar.append(h('div', { class: 'tsalaw' }, sala, h('span', { class: 'tsalal' }, 'Sala'))); bar.append(modes2); bar.append(simp); bar.append(vol2);
+    tlyr.append(stage);
+    new MutationObserver(() => { tdisc.className = disc.className.replace(/\bndisc\b/, '') + ' ndisc tdisc'; tdisc.style.cssText = disc.style.cssText; const a = disc.querySelector('span'), b = tdisc.querySelector('span'); if (a && b) { b.innerHTML = a.innerHTML; b.className = a.className; } }).observe(disc, { attributes: true, childList: true, subtree: true });
+    let tabCur = null;
+    function setTab(k) { S.ttTab = k; saveS(); [...tabs.children].filter(b => b.tagName === 'BUTTON').forEach((b, i) => b.setAttribute('aria-pressed', String(TABS[i][0] === k))); if (k === 'lyr') S.nowPane = 'lyr';
+      const P2 = { sides, lyr: tlyr, q: tq }, nx = P2[k], pv = tabCur && tabCur !== nx ? tabCur : null; tabCur = nx;
+      Object.values(P2).forEach(e => { if (e !== nx && e !== pv) e.classList.add('hide'); });
+      const show = () => { nx.classList.remove('hide'); if (pv && !S.reduce && nx.animate) nx.animate([{ opacity: 0, transform: 'translateY(10px)', filter: 'blur(4px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }], { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' }); };
+      if (pv && !S.reduce && pv.animate && !pv.classList.contains('hide')) { const a = pv.animate([{ opacity: 1, transform: 'none', filter: 'blur(0)' }, { opacity: 0, transform: 'translateY(-6px)', filter: 'blur(3px)' }], { duration: 140, easing: 'ease-in' }); a.onfinish = () => { pv.classList.add('hide'); show(); }; }
+      else { if (pv) pv.classList.add('hide'); show(); } }
+    GRAV.liquidGroup(tabs, 'x'); GRAV.glass(tabs, .8);
+    // la portada encima o guardada junto al título
+    function setCover(on, anim) { S.ttCover = !!on; saveS(); view.classList.toggle('cvon', !!on); thumb.setAttribute('aria-label', on ? 'Quitar la portada' : 'Poner la portada encima');
+      if (anim && !S.reduce && bigCv.animate) { const a = bigCv.getBoundingClientRect(), b = thumb.getBoundingClientRect(); if (a.width && b.width) { const k = b.width / a.width, dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2);
+        bigCv.animate(on ? [{ transform: `translate(${dx}px,${dy}px) scale(${k})`, opacity: .6 }, { transform: 'none', opacity: 1 }] : [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(${k})`, opacity: .4 }], { duration: 520, easing: 'cubic-bezier(.22,1,.36,1)', fill: on ? 'none' : 'none' }); } } }
+    thumb.addEventListener('click', () => setCover(!S.ttCover, true)); bigCv.addEventListener('click', () => setCover(false, true));
+    // velocidad: 33 es la normal; 45 sube 1.35×; 78 es 2.34×. Con "mantener el tono" cambia el ritmo y no la voz
+    function speed(k) { S.ttSpeed = k; saveS(); SPEED.apply(); paintKeys(); }
+    function paintKeys() { const k = S.ttSpeed || 33; k33.classList.toggle('on', k === 33 || k === 'slow'); k45.classList.toggle('on', k === 45 || k === 78); kLab.textContent = k === 78 ? '78' : k === 'slow' ? 'slowed' : '';
+      const set = (w, on, txt) => { const b = w.firstChild; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); if (txt) b.innerHTML = '<b>' + txt + '</b>'; }; set(m33, k === 33); set(m45, k === 45 || k === 78, k === 78 ? '78' : '45'); set(mSlow, k === 'slow');
+      [...spd.children].forEach(b => { const bk = b.dataset.k, on = bk === 'slow' ? k === 'slow' : bk === '45' ? (k === 45 || k === 78) : k === 33; b.setAttribute('aria-pressed', String(on)); if (bk === '45') b.textContent = k === 78 ? '78' : '45'; });
+      knob.style.setProperty('--ka', ({ 33: -70, 45: -25, 78: 25, slow: 70 })[k] + 'deg'); [...knob.querySelectorAll('.tkm')].forEach((m, i) => m.style.color = [33, 45, 78, 'slow'][i] === k ? '#ffd9b8' : ''); knob.setAttribute('aria-label', 'Velocidad: ' + (k === 'slow' ? 'slowed' : k)); }
+    k33.addEventListener('click', () => speed(33)); k45.addEventListener('click', () => speed((S.ttSpeed || 33) === 45 ? 78 : 45));
+    lamp.addEventListener('click', () => toggle());
+    sala.addEventListener('click', () => { S.sala = !S.sala; saveS(); FX.apply(); paintSala(); });
+    function paintSala() { sala.setAttribute('aria-pressed', String(!!S.sala)); sala.classList.toggle('on', !!S.sala); salaT.setAttribute('aria-pressed', String(!!S.sala)); }
+    // el brazo: reposo, inicio del disco y final. Sube cuando viaja y baja cuando llega
+    let ang = REST, lift = 0, spinA = 0, spinV = 0, drag = null, raf = 0, last = 0, pend = null, dropT = 0;
+    const prog = () => { const d = deck.duration || (curT() && curT().d) || 0; return d ? clamp((deck.currentTime || 0) / d, 0, 1) : 0; };
+    const angOf = p => START + (END - START) * p;
+    function target() { if (drag) return drag.a; return P.playing || (deck.currentTime > .5 && P.pos >= 0 && !deck.ended) ? angOf(prog()) : REST; }
+    function tick(now) {
+      raf = 0; const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
+      const goal = target(), diff = goal - ang, moving = Math.abs(diff) > .6 || !!drag;
+      const liftGoal = moving || (!P.playing && ang > REST + .5) ? 1 : 0; lift += (liftGoal - lift) * Math.min(1, dt * 8);
+      // viaja solo con el brazo arriba: primero sube, después se mueve
+      if (lift > .85 || Math.abs(diff) < .6 || drag) ang += diff * Math.min(1, dt * (drag ? 18 : Math.abs(diff) > 3 ? 3.2 : 6));
+      arm.style.transform = `rotate(${ang.toFixed(2)}deg) scale(${(1 + .025 * lift).toFixed(4)})`; arm.style.filter = `drop-shadow(${(6 + 10 * lift).toFixed(1)}px ${(8 + 16 * lift).toFixed(1)}px ${(6 + 10 * lift).toFixed(1)}px rgba(0,0,0,${(.45 - .1 * lift).toFixed(2)}))`;
+      armHit.style.transform = arm.style.transform;
+      // el plato arranca y frena con suavidad, a la velocidad elegida
+      const rps = (P.playing && lift < .5 ? RPM[S.ttSpeed || 33] : 0) / 60; spinV += (rps - spinV) * Math.min(1, dt * (rps > spinV ? 1.8 : 1.1)); spinA = (spinA + spinV * 360 * dt) % 360;
+      plate.style.transform = `rotate(${spinA.toFixed(2)}deg)`; tdisc.style.transform = `rotate(${spinA.toFixed(2)}deg) scale(${(1 + .08 * Math.max(0, dropT)).toFixed(4)})`; tdisc.style.opacity = (1 - .9 * Math.max(0, dropT)).toFixed(3); if (dropT > 0) dropT = Math.max(0, dropT - dt * 1.6);
+      view.classList.toggle('lit', !!P.playing); lampS.classList.toggle('on', !!P.playing);
+      armHit.setAttribute('aria-valuenow', Math.round(prog() * 100));
+      if (open && (moving || lift > .01 || spinV > .001 || Math.abs(rps - spinV) > .001 || P.playing || dropT > 0)) raf = requestAnimationFrame(tick);
+    }
+    const kick = () => { if (!raf && open) { last = 0; raf = requestAnimationFrame(tick); } };
+    // arrastrar el brazo: su ángulo dice a qué parte de la canción vas; al soltar baja la aguja ahí
+    const pivot = () => { const r = deckBox.getBoundingClientRect(); return { x: r.left + r.width * .84375, y: r.top + r.height * .24734 }; };
+    const baseAng = (() => Math.atan2(710 - 232.5, 730 - 1012.5) * 180 / Math.PI)();
+    armHit.addEventListener('pointerdown', e => { e.preventDefault(); armHit.setPointerCapture(e.pointerId); drag = { a: ang }; kick(); move(e); });
+    const move = e => { if (!drag) return; const p = pivot(); let a = Math.atan2(e.clientY - p.y, e.clientX - p.x) * 180 / Math.PI - baseAng; a = clamp(a, REST, END); drag.a = a; kick(); };
+    armHit.addEventListener('pointermove', move);
+    const up = () => { if (!drag) return; const a = drag.a; drag = null; if (a > START - 1.5 && deck.duration) { deck.currentTime = clamp((a - START) / (END - START), 0, 1) * deck.duration; if (!P.playing) toggle(); } else if (a <= START - 1.5 && P.playing) toggle(); kick(); };
+    armHit.addEventListener('pointerup', up); armHit.addEventListener('pointercancel', up); armHit.addEventListener('lostpointercapture', up);
+    armHit.addEventListener('keydown', e => { if (!deck.duration) return; if (e.key === 'ArrowRight') deck.currentTime = Math.min(deck.duration, deck.currentTime + 5); if (e.key === 'ArrowLeft') deck.currentTime = Math.max(0, deck.currentTime - 5); kick(); });
+    // calidad del archivo: íconos propios de Groma
+    function quality(t) {
+      const ext = (String(t.fname || t.path || '').split('.').pop() || '').toUpperCase().slice(0, 5), loss = dupLossless(t), hi = loss && ((t.bits || 0) > 16 || (t.sr || 0) > 48000);
+      const khz = t.sr ? (t.sr / 1000).toFixed(t.sr % 1000 ? 1 : 0) + ' kHz' : '', spec = loss ? [ext, t.bits ? t.bits + ' bit' : '', khz].filter(Boolean).join(' · ') : [ext, dupKbps(t) ? dupKbps(t) + ' kbps' : ''].filter(Boolean).join(' · ');
+      const b = (cls, ic, txt) => h('span', { class: 'tqb ' + cls, html: ic }, h('span', null, txt));
+      badges.replaceChildren(...[hi ? b('hr', IQ.hr, 'Máxima calidad') : null, loss ? b('', IQ.ll, 'Lossless') : null, spec ? b('', IQ.fmt, spec) : null].filter(Boolean));
+      // en Clásico la misma información va en una fila debajo de los controles
+      const nq = el.querySelector('.nqual'); if (nq) nq.replaceChildren(...[...badges.children].map(c => c.cloneNode(true)));
+    }
+    // el álbum como un disco: Cara A, Cara B (y C, D… si es doble)
+    function paintSides(t, al) {
+      const list = al.tracks.map(i => LIB.tracks[i]).filter(x => x.dup == null).sort((a, b) => (a.dn - b.dn) || (a.n - b.n)), discs = new Map(); list.forEach(x => { if (!discs.has(x.dn)) discs.set(x.dn, []); discs.get(x.dn).push(x); });
+      const out = []; let side = 0; const ids = list.map(x => x.i);
+      discs.forEach(arr => { const half = Math.ceil(arr.length / 2); [arr.slice(0, half), arr.slice(half)].forEach(part => { if (!part.length) return; const L = String.fromCharCode(65 + side++); out.push(h('p', { class: 'tside' }, 'Cara ' + L));
+        part.forEach((x, k) => out.push(h('button', { class: 'trow' + (x === t ? ' cur' : ''), onclick: () => playList(ids, ids.indexOf(x.i)) }, h('span', { class: 'tn' }, L + (k + 1)), h('b', null, x.t), h('span', { class: 'td' }, fmt(x.d))))); }); });
+      sides.replaceChildren(...out);
+    }
+    function paintQueue(tgt = tq) {
+      // lo que queda del álbum que suena ya está en Caras: aquí va solo lo que viene después (otra música, Groma, la playlist)
+      const curAl = P.pos >= 0 && LIB.tracks[P.items[P.pos]] ? LIB.tracks[P.items[P.pos]].al : -1; let skip = 0;
+      while (P.pos + 1 + skip < P.items.length && LIB.tracks[P.items[P.pos + 1 + skip]] && LIB.tracks[P.items[P.pos + 1 + skip]].al === curAl) skip++;
+      const rows = P.items.slice(P.pos + 1 + skip, P.pos + 41 + skip).map((i, k0) => { const k = k0 + skip; const x = LIB.tracks[i]; if (!x) return null; const al2 = LIB.albums[x.al];
+        const cv = h('i', { class: 'tqcv' }); if (al2 && al2.cover) coverURL(al2.cover).then(u => { if (u) cv.style.backgroundImage = `url("${u}")`; });
+        return h('button', { class: 'trow tqrow', onclick: () => jump(P.pos + 1 + k) }, cv, h('span', { class: 'tqt' }, h('b', null, x.t), h('span', null, shortArtists(x.a))), h('span', { class: 'td' }, fmt(x.d))); }).filter(Boolean);
+      if (skip) rows.unshift(h('p', { class: 'tqsec-sub tqalb' }, skip === 1 ? 'La canción que queda de este álbum está en Caras.' : `Las ${skip} canciones que quedan de este álbum están en Caras.`));
+      // después de la cola, las parecidas de tu biblioteca (igual que en la barra de la derecha)
+      if (typeof similarNext === 'function' && P.pos >= 0 && P.items.length - P.pos - 1 <= 30 && P.repeat !== 'all') { const recs = similarNext(); if (recs.length) { rows.push(h('p', { class: 'tqsec' }, 'Después, parecidas'), h('p', { class: 'tqsec-sub' }, P.groma || S.autoplay ? 'Suenan solas cuando se acabe la cola.' : 'Toca una para que suene después.'));
+        recs.forEach(i => { const x = LIB.tracks[i]; if (!x) return; const al2 = LIB.albums[x.al]; const cv = h('i', { class: 'tqcv' }); if (al2 && al2.cover) coverURL(al2.cover).then(u => { if (u) cv.style.backgroundImage = `url("${u}")`; }); rows.push(h('button', { class: 'trow tqrow tqrec', onclick: () => playNext([i]) }, cv, h('span', { class: 'tqt' }, h('b', null, x.t), h('span', null, shortArtists(x.a))), h('span', { class: 'td' }, fmt(x.d)))); }); } }
+      if (rows.length) tgt.replaceChildren(...rows);
+      else tgt.replaceChildren(h('div', { class: 'tqempty' }, h('b', null, P.groma ? 'Groma elige la que sigue' : 'No hay más canciones en la cola'), h('span', null, P.groma ? 'Busca una del mismo género cuando termine esta.' : 'Agrega canciones con el menú de una canción, o activa Groma para que siga solo.')));
+    }
+    let lastAl = null;
+    function sync(t, al) {
+      tt.textContent = t.t; tsub.replaceChildren(h('a', { onclick: () => { hide(); go({ v: 'artist', k: LIB.artists[t.ar].key }); } }, shortArtists(t.a)), ' · ', h('a', { onclick: () => { hide(); go({ v: 'album', k: al.key }); } }, al.t), ...(t.y ? [' · ' + t.y] : []));
+      quality(t); paintSides(t, al); paintQueue(); paintKeys(); paintSala(); setTab(S.ttTab || 'sides'); view.classList.toggle('cvon', !!S.ttCover);
+      coverURL(al.cover, true).then(u => { if (curT() !== t) return; const bg2 = u ? `url("${u}")` : ''; thumb.style.backgroundImage = bg2; bigCv.style.backgroundImage = bg2; });
+      if (al !== lastAl) { if (lastAl) dropT = 1; lastAl = al; }
+      kick();
+    }
+    addEventListener('resize', kick);
+    const play = () => { playB.innerHTML = P.playing ? ICON.pause : ICON.play; playB.setAttribute('aria-label', P.playing ? 'Pausar' : 'Reproducir'); };
+    // en Clásico la barra de tiempo, el volumen y la letra grande vuelven a su lugar de antes
+    const nprog = el.querySelector('.nprog'), stageHome = mini;
+    function place(tt) {
+      if (tt) { if (nprog.parentNode !== bar) { modes.before(nprog); } if (vol2.parentNode !== bar) bar.append(vol2); if (stage.parentNode !== tlyr) tlyr.append(stage); return; }
+      const nl = el.querySelector('.nleft'), nc = el.querySelector('.nctl'), nb = el.querySelector('.nbottom');
+      if (nprog.parentNode !== nl) nl.insertBefore(nprog, nc); if (vol2.parentNode !== nb) nb.prepend(vol2); if (stage.parentNode !== el) stageHome.after(stage);
+    }
+    return { sync, kick, play, place, queueInto: paintQueue, queue: () => paintQueue() };
+  })();
+  window.TTVQ = () => TTV.queue();
   GRAV.liquidGroup(paneBtns, 'x'); GRAV.glass(paneBtns, .8); GRAV.glass(moreBtn, .8); GRAV.pull(moreBtn, 3);
   function setPane(k) { S.nowPane = k; saveS(); paneBtns.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PANES[i][0] === k))); glide(paint); }
   // al cambiar de vista, los controles no saltan: se deslizan desde donde estaban, y lo que aparece entra con un fundido
@@ -3017,13 +3469,13 @@ const NOW = (() => {
     showVin(WEB.peekVinyl(al)); WEB.vinyl(al).then(showVin);
     el.classList.toggle('blackbg', S.nowBg === 'Negro'); el.classList.toggle('novinyl', !S.nowVinyl); vol2.classList.toggle('hide', !S.nowVol); paintVol();
     el.classList.toggle('vmode', !!S.nowVinylMode); paint();
-    upnext.replaceChildren(...P.items.slice(P.pos + 1, P.pos + 6).map((i, k) => { const x = LIB.tracks[i]; const r = h('button', { class: 'nq', onclick: () => jump(P.pos + 1 + k) }, h('b', null, x.t), h('span', null, x.a)); return r; }));
-    if (!upnext.children.length) upnext.append(h('p', { class: 'sub' }, P.groma ? 'Groma elige la siguiente del mismo género.' : 'No hay más canciones en la cola.'));
+    upnext.classList.add('nttvq'); TTV.queueInto(upnext);
+    el.classList.toggle('tt', S.nowStyle !== 'Clásico'); TTV.place(S.nowStyle !== 'Clásico'); TTV.sync(t, al);
     state();
   }
   function state() {
     pp.innerHTML = P.playing ? ICON.pause : ICON.play; pp.setAttribute('aria-label', P.playing ? 'Pausar' : 'Reproducir');
-    el.classList.toggle('playing', P.playing);
+    el.classList.toggle('playing', P.playing); TTV.kick(); TTV.play && TTV.play();
     el.querySelector('.nshuf').setAttribute('aria-pressed', String(P.shuffle)); el.querySelector('.ngroma').setAttribute('aria-pressed', String(P.groma));
   }
   function lineAt(c) { const L = LY && LY.synced; if (!L) return -1; let i = -1; for (let k = 0; k < L.length; k++) { if (L[k].t <= c + .15) i = k; else break; } return i; }
@@ -3045,7 +3497,7 @@ const NOW = (() => {
     return `inset(${f(top)}px ${f(right)}px ${f(bot)}px ${f(left)}px round ${f(r)}px)`;
   }
   const body = () => el.querySelector('.nbody');
-  function frame(t) { el.style.clipPath = shape(t); bg.style.opacity = (.95 * (1 - Math.min(1, t * 1.25))).toFixed(3); el.style.opacity = (1 - t * .92).toFixed(3); el.style.backgroundColor = t > .001 ? 'transparent' : ''; /* durante el movimiento no hay caja oscura: solo crece el color */ /* al bajar, Sonando pasa de color a transparente; al subir, al revés */ const b = body(); b.style.transform = `translateY(${(t * 22).toFixed(1)}vh) scale(${(1 - t * .35).toFixed(3)})`; b.style.opacity = (1 - Math.min(1, t * 1.6)).toFixed(3); }
+  function frame(t) { el.style.clipPath = shape(t); bg.style.opacity = (1 - Math.min(1, t * 1.25)).toFixed(3); el.style.opacity = (1 - t * .92).toFixed(3); /* el fondo propio aparece de a poco al final, no de golpe en el último cuadro */ el.style.backgroundColor = `color-mix(in srgb, var(--bg) ${(Math.max(0, 1 - t * 5) * 100).toFixed(1)}%, transparent)`; /* durante el movimiento no hay caja oscura: solo crece el color */ /* al bajar, Sonando pasa de color a transparente; al subir, al revés */ const b = body(); b.style.transform = `translateY(${(t * 22).toFixed(1)}vh) scale(${(1 - t * .35).toFixed(3)})`; b.style.opacity = (1 - Math.min(1, t * 1.6)).toFixed(3); }
   let tNowAnim = 0, raf = 0;
   function run(from, to, ms, ease, done) {
     cancelAnimationFrame(raf); const t0 = performance.now();
@@ -3056,7 +3508,10 @@ const NOW = (() => {
   function show() {
     // el disco vuelve a girar al abrir Sonando si ya estaba sonando (antes solo arrancaba al darle play)
     requestAnimationFrame(() => GRAV.kickSpin());
-    if (open || P.pos < 0) return; open = true; sync(); time(); el.classList.remove('hide');
+    if (open || P.pos < 0) return; open = true;
+    // "Qué mostrar a la derecha al abrir" (Ajustes): se respeta cada vez que abres Sonando, en los dos estilos
+    if (S.nowTab) { const k = { 'Letra': 'lyr', 'Información': 'info', 'A continuación': 'q', 'Nada': 'none' }[S.nowTab]; if (k) { S.nowPane = k; S.ttTab = k === 'lyr' ? 'lyr' : k === 'q' ? 'q' : 'sides'; paneBtns.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PANES[i][0] === k))); paint(); } }
+    sync(); time(); el.classList.remove('hide'); TTV.kick();
     if (!S.reduce) { frame(1); run(1, 0, 640, k => eo(k), clear); }
     grab.focus({ preventScroll: true, focusVisible: false });
   }
@@ -3179,9 +3634,9 @@ function confirmBox(title, body, okLabel, ok) {
   const veil = h('div', { class: 'dlg-veil', style: { background: 'rgba(5,5,7,.4)' } });
   const close = () => veil.remove();
   const box = h('div', { class: 'confirm', role: 'dialog', 'aria-modal': 'true' }, h('b', { style: { fontSize: '16px' } }, title), typeof body === 'string' ? h('p', null, body) : h('div', { style: { margin: '12px 0 18px' } }, body),
-    h('div', { class: 'row' }, h('button', { class: 'pill', onclick: close }, 'Cancelar'), h('button', { class: 'pill ' + (okLabel === 'Borrar' ? 'danger' : 'pri'), onclick: () => { close(); ok(); } }, okLabel)));
+    h('div', { class: 'row' }, ok ? h('button', { class: 'pill', onclick: close }, 'Cancelar') : null, h('button', { class: 'pill ' + (okLabel === 'Borrar' ? 'danger' : 'pri'), onclick: () => { close(); ok && ok(); } }, okLabel)));
   veil.addEventListener('click', e => { if (e.target === veil) close(); });
-  veil.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') { close(); ok(); } });
+  veil.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') { close(); ok && ok(); } });
   veil.append(box); document.body.append(veil); box.querySelector('button.pill:last-child').focus();
 }
 
@@ -3294,15 +3749,35 @@ function uiRight() {
   $('rq').classList.toggle('hide', rTab !== 'q'); $('qHead').classList.toggle('hide', rTab !== 'q'); $('lyr').classList.toggle('hide', rTab !== 'l'); if (rTab === 'l' && typeof RLYR !== 'undefined') setTimeout(() => RLYR.refresh(), 30);
   uiRightQueue();
 }
-function uiQueue() { uiRightQueue(); }
+function uiQueue() { uiRightQueue(); try { if (window.TTVQ) window.TTVQ(); } catch (e) {} } // la cola de Sonando también se actualiza al cambiar (por ejemplo, con Groma)
 function uiRightQueue() {
   if (rTab !== 'q') return;
   const box = $('rq'); box.replaceChildren();
   if (P.pos < 0) { box.append(h('p', { class: 'sub' }, 'La cola está vacía. Reproduce un álbum, una playlist o una canción.')); return; }
+  const safe = (i, pos) => { try { return LIB.tracks[i] ? qItem(i, pos) : null; } catch (e) { console.warn('cola', e); return null; } };
   const ahead = P.items.slice(P.pos + 1, P.pos + 151);
-  if (!ahead.length) { const pk = P.groma ? peekNext() : -1; box.append(h('p', { class: 'sub', style: { padding: '4px 6px' } }, P.groma ? 'Groma elige la siguiente del mismo género.' : P.repeat === 'all' ? 'La cola vuelve a empezar.' : 'No hay más canciones en la cola.')); if (pk >= 0) box.append(qItem(pk, -1)); return; }
-  ahead.forEach((i, k) => box.append(qItem(i, P.pos + 1 + k)));
+  if (!ahead.length) box.append(h('p', { class: 'sub', style: { padding: '4px 6px' } }, P.repeat === 'all' ? 'La cola vuelve a empezar.' : 'No hay más canciones en la cola.'));
+  ahead.forEach((i, k) => { const r = safe(i, P.pos + 1 + k); if (r) box.append(r); });
   if (P.items.length - P.pos - 1 > 150) box.append(h('p', { class: 'sub', style: { padding: '6px' } }, `y ${num(P.items.length - P.pos - 151)} más`));
+  // después de la cola: parecidas de tu biblioteca; con Groma o la reproducción automática suenan solas, si no, tocar una la pone a sonar después
+  if (P.repeat === 'all' || P.items.length - P.pos - 1 > 30) return;
+  const recs = similarNext(); if (!recs.length) return;
+  const auto = P.groma || S.autoplay;
+  box.append(h('p', { class: 'qsec' }, 'Después, parecidas'), h('p', { class: 'qsec-sub' }, auto ? 'Suenan solas cuando se acabe la cola.' : 'Toca una para que suene después.'));
+  recs.forEach(i => { const r = safe(i, -1); if (r) { r.classList.add('qrec'); box.append(r); } });
+}
+let simC = null;
+function similarNext(n = 6) {
+  const seed = P.items[P.items.length - 1] + ':' + P.items.length;
+  if (simC && simC.seed === seed) return simC.list;
+  const list = [];
+  try {
+    const first = (P.groma || S.autoplay) && P.pos + 1 >= P.items.length ? peekNext() : -1;
+    if (first >= 0) list.push(first);
+    const hist = P.items.slice(-80);
+    for (let k = 0; list.length < n && k < n * 4; k++) { const i = gromaPick(hist.concat(list)); if (i != null && i >= 0 && LIB.tracks[i] && !list.includes(i) && !P.items.includes(i)) list.push(i); }
+  } catch (e) { console.warn('parecidas', e); }
+  simC = { seed, list }; return list;
 }
 let qDrag = -1;
 function qItem(i, pos) {
@@ -3346,21 +3821,42 @@ window.addEventListener('mousedown', e => { if (e.button === 3 || e.button === 4
   const win = HAS && TAURI.window && TAURI.window.getCurrentWindow ? TAURI.window.getCurrentWindow() : null;
   if (!win) { $('caps').classList.add('hide'); return; }
   $('wMin').onclick = () => win.minimize(); $('wMax').onclick = () => win.toggleMaximize(); $('wClose').onclick = () => { saveState(); win.close(); };
+  // si se están guardando etiquetas, cerrar podría cortar un archivo a medias: primero se pregunta
+  let force = false;
+  if (win.onCloseRequested) win.onCloseRequested(e => { if (force || !(typeof fixList === 'function' && fixList.job)) return; e.preventDefault();
+    confirmBox('Groma está guardando etiquetas', 'Si cierras ahora, la canción que se está guardando podría quedar dañada. Espera a que termine; el avance se ve abajo en la barra izquierda.', 'Cerrar igual', () => { force = true; saveState(); win.destroy ? win.destroy() : win.close(); }); });
   document.querySelectorAll('[data-tauri-drag-region]').forEach(el => el.addEventListener('dblclick', () => win.toggleMaximize()));
 })();
+// los menús desplegables con el menú de Groma (no el del navegador): el select queda escondido y manda igual
+function gsel(s) {
+  if (s._g || !s.isConnected) return; s._g = true;
+  const b = h('button', { type: 'button', class: (s.className || 'sel') + ' gsel', 'aria-haspopup': 'menu', 'aria-label': s.getAttribute('aria-label') || '' });
+  const upd = () => { const o = s.options[s.selectedIndex]; b.textContent = o ? o.text : ''; b.disabled = s.disabled; };
+  upd(); s.addEventListener('change', upd); s._upd = upd;
+  b.addEventListener('click', e => {
+    e.stopPropagation(); const r = b.getBoundingClientRect();
+    showCtx({ clientX: r.left, clientY: r.bottom + 6, target: b }, null, [...s.options].filter(o => !o.disabled).map(o => ({ label: o.text, icon: o.selected ? 'check' : null, act: () => { s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); upd(); } })));
+    const m = document.querySelector('.ctx'); if (m) { m.classList.add('gselm'); m.style.minWidth = Math.max(180, r.width) + 'px'; const mw = m.getBoundingClientRect().width, box = b.closest('.dlg, .confirm, .page') || document.body, br = box.getBoundingClientRect(); m.style.left = clamp(r.right - mw, Math.max(8, br.left + 8), Math.min(innerWidth, br.right) - mw - 8) + 'px'; } // alineado a la derecha del botón, sin salirse del panel
+  });
+  s.style.display = 'none'; s.after(b);
+}
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.tagName === 'SELECT') gsel(n); else n.querySelectorAll && n.querySelectorAll('select').forEach(gsel); }))).observe(document.body, { childList: true, subtree: true });
+document.querySelectorAll('select').forEach(gsel);
 
 /* ---------- Ajustes: una ventana aparte con sus secciones; todo se guarda al momento ---------- */
-const VERSION = { v: '0.3.51' };
+const VERSION = { v: '0.3.52' };
 if (HAS && TAURI.app && TAURI.app.getVersion) TAURI.app.getVersion().then(v => VERSION.v = v).catch(() => {});
 Object.entries({ theme: 'Oscuro', lang: 'Español', turntable: true, autoUpdate: true, isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
 function applyLook() {
   const de = document.documentElement;
   de.classList.toggle('lite', !!S.lite); de.classList.toggle('reduce', !!S.reduce); de.classList.toggle('contrast', !!S.contrast); de.classList.toggle('big', !!S.bigUi); de.classList.toggle('noflash', !!S.flash); de.classList.toggle('mono-ui', !S.albumColors); de.classList.toggle('caps-big', !!S.captions);
   de.style.setProperty('--glass-a', (0.04 + S.glassOp / 100 * 0.5).toFixed(3));
-  // modo claro: lupa más fuerte dentro de la cápsula y el color del borde apenas, solo por dentro
+  // lupa fuerte dentro de la cápsula en los dos modos, y el color del borde apenas, solo por dentro
   const light = S.theme === 'Claro', was = de.classList.contains('light'); de.classList.toggle('light', light);
-  if (light !== was || applyLook.first === undefined) { applyLook.first = false; if (typeof POCKET === 'object' && POCKET.tune) { if (!applyLook.dark) applyLook.dark = { zoom: POCKET.BASE.zoom, barrel: POCKET.BASE.barrel, chroma: POCKET.BASE.chroma, wchroma: POCKET.BASE.wchroma, blur: POCKET.BASE.blur, ab: POCKET.BASE.ab }; POCKET.tune(light ? { zoom: 1.75, barrel: 1.1, chroma: 3, wchroma: 0, blur: .3, ab: .08 } : applyLook.dark); }
-    const wm = $('wm'); wm && wm._redraw && wm._redraw(); dispatchEvent(new Event('resize')); }
+  if (light !== was || applyLook.first === undefined) { applyLook.first = false; if (typeof POCKET === 'object' && POCKET.tune) { if (!applyLook.dark) applyLook.dark = { zoom: POCKET.BASE.zoom, barrel: POCKET.BASE.barrel, chroma: POCKET.BASE.chroma, wchroma: POCKET.BASE.wchroma, blur: POCKET.BASE.blur, ab: POCKET.BASE.ab }; POCKET.tune({ zoom: 1.75, barrel: 1.1, chroma: 0, wchroma: 0, blur: .5, ab: .08 }); }
+    const wm = $('wm'); wm && wm._redraw && wm._redraw(); dispatchEvent(new Event('resize'));
+    // la mica de Windows sigue al tema de Groma: clara en modo claro, así la barra izquierda no queda gris sobre gris
+    try { if (typeof TAURI === 'object' && TAURI.window && TAURI.window.getCurrentWindow) TAURI.window.getCurrentWindow().setTheme(light ? 'light' : 'dark').catch(() => {}); } catch (e) {} }
   GRAV.refit && GRAV.refit();
 }
 function sw(on, onChange, label) {
@@ -3404,11 +3900,24 @@ function openSettings(sec) {
       const unc = h('input', { class: 'sel', style: { width: '260px', padding: '0 12px', backgroundImage: 'none' }, placeholder: '\\\\NAS\\Música', 'aria-label': 'Carpeta de red' });
       body.append(h('div', { class: 'bar' }, pill('Agregar carpeta', 'plus', async () => { NATIVE && await NATIVE.addFolder(); show('lib'); }, 'pri'), pill('Volver a leer', null, () => { rescan(); toast('Reviso tus carpetas. Solo leo lo nuevo o lo que cambió.'); })));
       body.append(opt('Carpeta de red', 'Un NAS o una carpeta compartida (SMB). Escribe su ruta, como \\\\NAS\\Música. Windows debe poder abrirla.', h('div', { style: { display: 'flex', gap: '8px' } }, unc, pill('Agregar', null, () => { const p = unc.value.trim(); if (!/^\\\\[^\\]+\\[^\\]+/.test(p)) { toast('Escribe la ruta completa, como \\\\NAS\\Música.'); return; } SRC = SRC || []; if (!SRC.some(s => s.path === p)) SRC.push({ id: Date.now(), type: 'smb', name: baseName(p), path: p, n: null, on: true }); saveSrc(); show('lib'); rescan(); }))));
+      // Navidrome: escuchar la música de tu servidor (localhost o su IP), solo leyendo
+      { const box = h('div', { class: 'ndbox' }); body.append(h('h4', { style: { marginTop: '22px' } }, 'Navidrome'), h('p', { class: 'sub', style: { marginBottom: '10px' } }, 'Escucha la música de tu servidor Navidrome. Groma solo lee: no borra, cambia ni marca nada en el servidor. La contraseña se guarda en el llavero del sistema (el Administrador de credenciales en Windows).'), box);
+        const paint = () => { box.replaceChildren();
+          if (ND.status) { const [url, user] = ND.status, n = ND.records().length;
+            box.append(h('p', null, `Conectado a ${url} como ${user}. ${n ? plural(n, 'canción', 'canciones') + ' en Groma.' : 'Aún no traes sus canciones.'}`), h('div', { class: 'bar' },
+              pill(n ? 'Volver a traer las canciones' : 'Traer las canciones', 'plus', async e => { const b = e.currentTarget; b.disabled = true; try { const k = await ND.sync(c => { b.lastChild && (b.lastChild.textContent = `Trayendo… ${c}`); }); NATIVE && NATIVE.reapply(); toast(`Listo: ${plural(k, 'canción', 'canciones')} de Navidrome.`); } catch (x) { toast(`No pude traer las canciones: ${x}`); } paint(); }, 'pri'),
+              pill('Desconectar', null, () => confirmBox('¿Desconectar Navidrome?', 'Groma olvida la contraseña y quita esas canciones de la lista. En el servidor no cambia nada.', 'Desconectar', async () => { try { await invoke('nd_forget'); } catch (x) {} ND.forgetLocal(); NATIVE && NATIVE.reapply(); paint(); }))));
+            return; }
+          const inp = (ph, lab, type) => h('input', { class: 'sel', type: type || 'text', placeholder: ph, 'aria-label': lab, autocomplete: 'off', spellcheck: 'false', style: { width: '260px', padding: '0 12px', backgroundImage: 'none' } });
+          const url = inp('http://localhost:4533', 'Dirección del servidor'), user = inp('Usuario', 'Usuario de Navidrome'), pass = inp('Contraseña', 'Contraseña de Navidrome', 'password'), msg = h('p', { class: 'sub' });
+          box.append(opt('Dirección', 'En esta computadora: http://localhost:4533. En otra: su IP, como http://192.168.1.20:4533.', url), opt('Usuario', null, user), opt('Contraseña', null, pass), msg,
+            h('div', { class: 'bar' }, pill('Conectar', null, async e => { msg.textContent = 'Conectando…'; try { await invoke('nd_connect', { url: url.value, user: user.value, pass: pass.value }); pass.value = ''; await ND.init(); msg.textContent = ''; paint(); } catch (x) { msg.textContent = String(x); } }, 'pri'))); };
+        paint(); }
       body.append(optSw('short', 'Ignorar audios de menos de 30 segundos', 'Deja fuera notas de voz y tonos.', () => rescan()));
       body.append(optSw('folderArt', 'Usar la portada de la carpeta', 'Si la canción no trae portada, usa cover.jpg o folder.jpg, como foobar2000.', () => rescan()));
       body.append(optSw('countPlays', 'Contar lo que escuchas', 'Sirve para tus mixes y lo más escuchado. Todo se queda en esta computadora.'));
       body.append(optSel('cache', 'Portadas grandes en memoria', 'Cuántas portadas en alta calidad guarda Groma mientras está abierta.', ['Pocas', 'Normal', 'Muchas']));
-      { const g = DUPES.groups(); body.append(opt('Copias repetidas', g.length ? `${plural(g.length, 'canción tiene', 'canciones tienen')} más de una copia. Suena la de mejor calidad y Groma la muestra una sola vez. Las otras ocupan ${DUPES.mb(g.reduce((s2, x) => s2 + x.rest.reduce((a, t) => a + (t.size || 0), 0), 0))}.` : 'No hay canciones repetidas.', g.length ? pill('Revisar copias', null, () => DUPES.all()) : h('span'))); }
+      { const g = DUPES.groups(); body.append(opt('Copias repetidas', g.length ? `${plural(g.length, 'canción tiene', 'canciones tienen')} más de una copia. Suena la de mejor calidad y Groma la muestra una sola vez. Las otras ocupan ${DUPES.mb(g.reduce((s2, x) => s2 + x.rest.reduce((a, t) => a + (t.size || 0), 0), 0))}.` : 'No hay canciones repetidas.', h('div', { class: 'row', style: { gap: '8px' } }, g.length ? pill('Revisar copias', null, () => DUPES.all()) : h('span'), pill('Devolver apartadas', null, () => DUPES.restore())))); }
       body.append(opt('En tu biblioteca', `${plural(LIB.tracks.length, 'canción', 'canciones')}, ${plural(LIB.albums.length, 'álbum', 'álbumes')} y ${plural(LIB.artists.length, 'artista', 'artistas')}.`, h('span')));
     } else if (k === 'play') {
       body.append(h('h4', null, 'Reproducción'));
@@ -3423,6 +3932,9 @@ function openSettings(sec) {
       body.append(optSw('autoplay', 'Seguir sonando al terminar', 'Cuando acaba un disco o una playlist, continúa con Groma.', () => { P.peek = null; preload(); }));
     } else if (k === 'now') {
       body.append(h('h4', null, 'Sonando'), h('p', { class: 'sub', style: { marginBottom: '6px' } }, 'La pantalla grande que se abre desde la cápsula del reproductor.'));
+      body.append(optSel('nowStyle', 'Estilo', 'Tocadiscos muestra el tocadiscos Groma con el vinilo del álbum; Clásico, la portada grande como antes.', ['Tocadiscos', 'Clásico'], () => NOW.sync()));
+      body.append(optSel('keepPitchSel', 'Al cambiar la velocidad', 'En el tocadiscos, 45 y 78 aceleran la canción. Como un vinilo, la voz sube; manteniendo el tono, solo cambia el ritmo.', ['Como un vinilo', 'Mantener el tono'], () => { S.keepPitch = S.keepPitchSel === 'Mantener el tono'; saveS(); SPEED.apply(); }));
+      body.append(optSel('salaType', 'Sala', 'El eco de concierto que se enciende con el botón Sala. Se mezcla aparte para no embarrar los graves.', ['Club', 'Teatro', 'Arena'], () => { if (!S.sala) { S.sala = true; saveS(); toast(`Prendí la Sala en modo ${S.salaType} para que la escuches.`); document.querySelectorAll('[data-act="sala"], .nsala').forEach(b => b.setAttribute('aria-pressed', 'true')); } FX.apply(); }));
       body.append(optSel('nowTab', 'Qué mostrar a la derecha al abrir', 'Luego lo cambias con los botones de abajo en Sonando.', ['Letra', 'Información', 'A continuación', 'Nada'], () => { S.nowPane = { 'Letra': 'lyr', 'Información': 'info', 'A continuación': 'q', 'Nada': 'none' }[S.nowTab]; saveS(); NOW.sync(); }));
       body.append(optSw('nowVinylMode', 'Modo vinilo', 'El disco gira al frente y la portada queda detrás, como su funda. También está en Más opciones dentro de Sonando.', () => NOW.sync()));
       body.append(optSel('nowBg', 'Fondo', null, ['Portada difuminada', 'Negro'], () => NOW.sync()));
@@ -3430,6 +3942,8 @@ function openSettings(sec) {
       body.append(optSw('nowVol', 'Control de volumen', null, () => NOW.sync()));
       body.append(optSw('isle', 'Letra sobre la cápsula', 'Si la canción trae letra con tiempos, una isla de cristal sale de la cápsula de abajo y la letra avanza con la canción.', () => ISLE.sync()));
       body.append(optSel('lyricsSrc', 'De dónde sacar la letra', 'Primero busca un archivo .lrc junto a la canción o la letra guardada en el archivo.', ['Archivo y etiquetas, luego LRCLIB', 'Solo el archivo'], () => NOW.sync()));
+      // el mini reproductor: su modo se elige aquí también (además de mantenerlo presionado)
+      { const cur = localStorage.getItem('groma-mini-mode') || 'normal', names = { normal: 'Normal', compacto: 'Compacto', vinilo: 'Vinilo' }, s2 = h('select', { class: 'sel', 'aria-label': 'Modo del mini reproductor', onchange: e => localStorage.setItem('groma-mini-mode', e.target.value) }); Object.entries(names).forEach(([v, t]) => s2.append(h('option', { value: v, selected: cur === v ? true : null }, t))); body.append(opt('Modo del mini reproductor', 'Normal con portada y controles, compacto con el nombre y el avance, o vinilo con solo el disco. También cambia manteniendo presionado el mini.', s2)); }
     } else if (k === 'look') {
       body.append(h('h4', null, 'Apariencia'));
       body.append(optSel('theme', 'Tema', 'Claro pone el fondo y el cristal con luz de día. Sonando se queda oscuro, con los colores de la portada.', ['Oscuro', 'Claro']));
@@ -3438,6 +3952,7 @@ function openSettings(sec) {
       body.append(optSw('lite', 'Modo ligero', 'Cambia el cristal por cápsulas negras lisas, sin gravedad ni difuminado. Para equipos lentos o si algo se ve mal.'));
       body.append(optRange('gravity', 'Intensidad de la gravedad', 'Cuánto curvan la luz el reproductor y los botones.', 0, 100, 5, '%'));
       body.append(optRange('glassOp', 'Cristal más opaco', 'Más color detrás del cristal para leer mejor.', 0, 100, 5, '%'));
+      body.append(optSel('metalBg', 'Fondo de Inicio', 'Burbujas de metal líquido en los bordes de Inicio. Se mueven despacio y no tapan el texto.', ['Burbujas de cromo', 'Burbujas de musgo', 'Sin burbujas'], () => { if (here().v === 'home') render(false, true); }));
       body.append(optSw('albumColors', 'Colores del álbum en la interfaz', 'Si lo apagas, el fondo y el cristal quedan en blanco y gris.', () => render(false, true)));
       body.append(optSw('glow', 'Color de la portada detrás', 'El color de la portada se derrama detrás de cada página.', () => render(false, true)));
       body.append(optSw('spin', 'Disco que gira', 'La portada del reproductor gira mientras suena.', () => uiTrack()));
@@ -3619,33 +4134,71 @@ function fixBox() {
 
 /* ---------- las canciones que Groma identificó: verlas todas y guardarlas en tus archivos de una vez ---------- */
 function fixList() {
-  const list = LIB.tracks.filter(t => t.fixed && FIXDB[t.path]);
+  const seenFx = new Set(); const list = LIB.tracks.filter(t => t.fixed && FIXDB[t.path] && !seenFx.has(t.path) && seenFx.add(t.path)); // cada archivo una sola vez
   if (!list.length) { toast('No hay canciones identificadas por guardar.'); return; }
-  const veil = h('div', { class: 'dlg-veil', style: { background: 'rgba(5,5,7,.4)' } }); const close = () => veil.remove();
+  if (fixList.job) { toast('Se están guardando etiquetas por detrás. Espera a que termine.'); return; }
+  const veil = h('div', { class: 'dlg-veil', style: { background: 'rgba(5,5,7,.4)' } }); let busy = false; const close = () => { if (!busy) veil.remove(); };
   const checks = new Map(); const groups = new Map();
   list.forEach(t => { const al = LIB.albums[t.al]; if (!groups.has(al.key)) groups.set(al.key, { al, ts: [] }); groups.get(al.key).ts.push(t); });
   const toAlbum = al => { close(); const v = document.querySelector('.dlg-veil.set'); if (v) v.remove(); go({ v: 'album', k: al.key }); };
   const count = h('span'); const save2 = pill('Guardar', null, () => write(), 'pri');
-  const paint = () => { const n = [...checks.values()].filter(c => c.checked).length; save2.textContent = n ? `Guardar ${plural(n, 'canción', 'canciones')}` : 'Guardar'; save2.disabled = !n; };
+  const allCk = h('input', { type: 'checkbox', 'aria-label': 'Seleccionar todas' });
+  allCk.addEventListener('change', () => { checks.forEach(c => { c.checked = allCk.checked; }); paint(); });
+  const allRow = h('label', { class: 'fxall' }, allCk, h('span', null, 'Seleccionar todas'));
+  const paint = () => { const vals = [...checks.values()], n = vals.filter(c => c.checked).length; allCk.checked = n === vals.length && n > 0; allCk.indeterminate = n > 0 && n < vals.length; save2.textContent = n ? `Guardar ${plural(n, 'canción', 'canciones')}` : 'Guardar'; save2.disabled = !n; };
   const body = h('div', { class: 'fixlist' }, ...[...groups.values()].map(({ al, ts }) => h('section', null,
-    h('div', { class: 'fxhead' }, h('b', null, `${al.t}, ${al.a}`), h('button', { class: 'pill', onclick: () => toAlbum(al) }, 'Ir al álbum')),
-    ...ts.map(t => { const f = FIXDB[t.path]; const ck = h('input', { type: 'checkbox', 'aria-label': f.t }); ck.checked = true; ck.addEventListener('change', paint); checks.set(t.path, ck);
-      return h('label', { class: 'fxrow' }, ck, h('span', null, h('b', null, f.t), ` de ${f.a}${f.al ? ', en ' + f.al : ''}${f.y ? ' (' + f.y + ')' : ''}`,
-        h('small', null, `Archivo: ${t.fname || t.path.split(/[\\/]/).pop()}. ${f.by === 'acoustid' ? `Por el sonido, ${f.score || ''}% seguro.` : 'Por el nombre del archivo.'}`))); }))));
-  async function write() {
-    const sel = list.filter(t => checks.get(t.path).checked); if (!sel.length) return;
-    save2.disabled = true; toast('Guardando en tus archivos…');
-    const req = { paths: sel.map(t => t.path), title: `Canciones identificadas (${sel.length})`, album_artist: null, year: null, genre: null, label: null, cover_url: null,
-      files: sel.map(t => { const f = FIXDB[t.path]; return { path: t.path, title: f.t || null, artist: f.a || null, album: f.al || null, year: f.y ? String(f.y).slice(0, 4) : null }; }) };
-    try { const res = await invoke('write_tags', { w: req }); close();
-      if (NATIVE) { await NATIVE.rescan(false); await NATIVE.rescan(false); }
-      tagResult(res); }
-    catch (e) { save2.disabled = false; toast('No se guardó. ' + e, 5000); }
+    h('div', { class: 'fxhead' }, h('b', null, `${al.t}, ${al.a}`), h('button', { class: 'pill', onclick: () => { const cs = ts.map(t => checks.get(t.path)); const on = !cs.every(c => c.checked); cs.forEach(c => { c.checked = on; }); paint(); } }, 'Marcar el álbum'), h('button', { class: 'pill', onclick: () => toAlbum(al) }, 'Ir al álbum')),
+    ...ts.map(t => { const f = FIXDB[t.path], byName = f.by !== 'acoustid'; const ck = h('input', { type: 'checkbox', 'aria-label': f.t }); ck.checked = !byName; ck.addEventListener('change', paint); checks.set(t.path, ck);
+      // lo que salió solo del nombre del archivo queda sin marcar: puede estar mal
+      return h('label', { class: 'fxrow' + (byName ? ' low' : '') }, ck, h('span', null, h('b', null, f.t), ` de ${f.a}${f.al ? ', en ' + f.al : ''}${f.y ? ' (' + String(f.y).slice(0, 4) + ')' : ''}`, byName ? h('i', { class: 'fxlow' }, 'Poco seguro') : null,
+        h('small', null, `Archivo: ${t.fname || t.path.split(/[\\/]/).pop()}. ${byName ? 'Solo por el nombre del archivo: revísala antes de guardar.' : `Por el sonido, ${f.score || ''}% seguro.`}`))); }))));
+  // guarda de a 25, con la cuenta a la vista; un archivo que falla no frena a los demás, y antes de escribir Groma guarda una copia
+  async function write(only) {
+    const seenP = new Set(); const sel = (only || list.filter(t => checks.get(t.path).checked)).filter(t => !seenP.has(t.path) && seenP.add(t.path)); if (!sel.length) return;
+    if (fixList.job) return toast('Ya hay un guardado en curso. Espera a que termine.'); fixList.job = true;
+    // el cuadro se cierra y el guardado sigue por detrás; el avance se ve abajo en la barra izquierda
+    busy = false; close(); toast('Guardando por detrás. Puedes seguir usando Groma, pero no lo cierres hasta que termine.', 5200);
+    // el avance va en su propia línea en la barra izquierda, aparte de la de leer la biblioteca o buscar vinilos
+    let chip = document.getElementById('tagChip'); if (!chip) { chip = h('p', { class: 'scanline tagline', id: 'tagChip', role: 'status' }); $('scanChip').before(chip); }
+    // la misma barra de pasos que cae al agujero negro que usa la búsqueda de vinilos
+    const line = (i, n) => { chip.classList.remove('hide'); if (typeof SB2 !== 'undefined' && SB2.scanBar) SB2.scanBar(chip, i, n, false, 'Guardando etiquetas'); else { chip.textContent = `Guardando etiquetas: ${num(i)} de ${num(n)}`; } };
+    const all = { done: 0, failed: [] }, N = 8; // de a 8: Groma escribe 4 a la vez y la barra avanza seguido
+    for (let k = 0; k < sel.length; k += N) {
+      const part = sel.slice(k, k + N);
+      line(k, sel.length);
+      const req = { paths: part.map(t => t.path), title: `Canciones identificadas (${sel.length})`, album_artist: null, year: null, genre: null, label: null, cover_url: null,
+        files: part.map(t => { const f = FIXDB[t.path]; return { path: t.path, title: f.t || null, artist: f.a || null, album: f.al || null, year: f.y ? String(f.y).slice(0, 4) : null }; }) };
+      try { const raw = await invoke('write_tags', { w: req }); let r; try { r = JSON.parse(raw); } catch (e) { r = { done: +String(raw).split('|')[1] || 0, failed: [] }; } all.done += r.done || 0; all.failed.push(...(r.failed || [])); }
+      catch (e) { all.failed.push(...part.map(t => ({ file: t.fname || t.path.split(/[\\/]/).pop(), why: String(e) }))); }
+    }
+    line(sel.length, sel.length);
+    // las que ya no existen (se borraron o se movieron por fuera) no son un error: salen de la lista sin más
+    const gone = all.failed.filter(f => /^ya no está/.test(f.why || ''));
+    if (gone.length) { gone.forEach(f => { if (f.path) delete FIXDB[f.path]; }); sel.forEach(t => { if (gone.some(f => f.path === t.path || f.file === (t.fname || t.path.split(/[\\/]/).pop()))) delete FIXDB[t.path]; }); save('groma-fix', FIXDB); all.failed = all.failed.filter(f => !gone.includes(f)); all.gone = gone.length; }
+    if (NATIVE) { await NATIVE.rescan(false); }
+    chip.classList.add('hide'); chip.replaceChildren();
+    fixList.job = false; tagResult(JSON.stringify(all));
   }
+  const cancelB = h('button', { class: 'pill', onclick: close }, 'Cancelar');
+  // Probar con 1: guarda solo la primera marcada y lee el archivo para confirmar, antes de guardar el lote
+  const testOut = h('p', { class: 'sub fxtest hide', role: 'status' });
+  const testB = h('button', { class: 'pill', onclick: async () => {
+    const t = list.find(x => checks.get(x.path).checked); if (!t || fixList.job) return;
+    const f = FIXDB[t.path]; testB.disabled = true; testOut.classList.remove('hide'); testOut.textContent = `Guardando ${f.t || t.t}…`;
+    try {
+      const raw = await invoke('write_tags', { w: { paths: [t.path], title: 'Prueba con 1 canción', album_artist: null, year: null, genre: null, label: null, cover_url: null, files: [{ path: t.path, title: f.t || null, artist: f.a || null, album: f.al || null, year: f.y ? String(f.y).slice(0, 4) : null }] } });
+      let r; try { r = JSON.parse(raw); } catch (e) { r = { done: +String(raw).split('|')[1] || 0, failed: [] }; }
+      if (r.done) { testOut.textContent = `Funcionó: guardé y volví a leer ${t.fname || t.path.split(/[\\/]/).pop()}. Ya puedes guardar el resto.`; checks.get(t.path).checked = false; paint(); }
+      else { const b = (r.failed || [])[0] || {};
+        if (/^ya no está/.test(b.why || '')) { delete FIXDB[t.path]; save('groma-fix', FIXDB); checks.get(t.path).checked = false; const row = checks.get(t.path).closest('label, .fxrow, div'); if (row) row.remove(); paint(); testOut.textContent = `${t.fname || 'Esa canción'} ya no estaba en tu música, así que la quité de la lista. Prueba con la siguiente.`; }
+        else testOut.textContent = `No se guardó ${b.file || t.fname || ''}: ${b.why || 'sin detalle'}. ${b.path ? 'Ruta: ' + b.path : ''}`; }
+    } catch (e) { testOut.textContent = 'No se guardó: ' + e; }
+    testB.disabled = false;
+  } }, 'Probar con 1');
   const box = h('div', { class: 'confirm fxdlg', role: 'dialog', 'aria-modal': 'true' },
     h('b', { style: { fontSize: '16px' } }, `Canciones identificadas (${num(list.length)})`),
-    h('p', { class: 'sub' }, 'Marca las que quieres guardar en tus archivos. Solo cambian el título, el artista, el álbum y el año: no se renombra, mueve ni borra nada. Antes de escribir, Groma guarda una copia para que puedas deshacerlo.'),
-    body, h('div', { class: 'row', style: { justifyContent: 'flex-end', gap: '8px', marginTop: '14px' } }, h('button', { class: 'pill', onclick: close }, 'Cancelar'), save2));
+    h('p', { class: 'sub' }, 'Marca las que quieres guardar en tus archivos. Solo cambian el título, el artista, el álbum y el año: no se renombra, mueve ni borra nada. Antes de escribir, Groma guarda una copia para que puedas deshacerlo. Las que salieron solo del nombre del archivo van sin marcar.'),
+    allRow, body, testOut, h('div', { class: 'row', style: { justifyContent: 'flex-end', gap: '8px', marginTop: '14px' } }, cancelB, testB, save2));
   veil.addEventListener('click', e => { if (e.target === veil) close(); });
   veil.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   veil.append(box); document.body.append(veil); paint();
@@ -3691,6 +4244,7 @@ const SWEEP = (() => {
   const chip = () => document.getElementById('scanChip');
   function line() { const c = chip(); if (!c) return; if (!st || !run) { if (c.dataset.sweep) { c.classList.add('hide'); delete c.dataset.sweep; } return; } if (!c.classList.contains('hide') && !c.dataset.sweep) return; c.dataset.sweep = '1'; const full = st.busy ? `MusicBrainz ocupado, reintento en ${Math.max(0, Math.round((st.busy - Date.now()) / 1000))} s` : `Buscando vinilos: ${num(st.i)} de ${num(st.list.length)}`, pct = st.list.length ? Math.floor(st.i / st.list.length * 100) : 0;
     // con el menú en íconos se ve como un anillo pequeño con el porcentaje; el detalle sale al pasar el mouse
+    if (typeof SB2 === 'object' && SB2.on()) { c.classList.remove('hide'); return SB2.scanBar(c, st.i, st.list.length, !!st.busy); }
     c.title = full; c.style.setProperty('--p', pct); c.replaceChildren(h('span', { class: 'full' }, full), h('span', { class: 'short', 'aria-hidden': 'true' }, h('i'), `${pct}%`)); c.classList.remove('hide'); }
   const leftMin = () => { if (!st) return 0; const avg = times.length ? times.reduce((a, b) => a + b, 0) / times.length : 6000; return Math.max(1, Math.round((st.list.length - st.i) * avg / 60000)); };
   function start() {
@@ -4037,37 +4591,59 @@ const DUPES = (() => {
     const p = load('groma-dupick', {}); p[t.dk] = t.path; save('groma-dupick', p);
     if (NATIVE && NATIVE.reapply) NATIVE.reapply(); toast(`Listo: ahora suena la copia en ${ext(t)}.`);
   }
+  let lastCk = -1;
   // una fila por copia: formato, calidad, tamaño y carpeta
   function row(t, best, checks, repaint) {
     const info = h('span', null, h('b', null, `${ext(t)}, ${quality(t)}`), ` ${mb(t.size || 0)}`, h('small', null, t.dir));
     if (t === best) return h('div', { class: 'dprow keep' }, h('span', { class: 'dptag' }, 'Suena esta'), info);
-    const ck = h('input', { type: 'checkbox', 'aria-label': `Mandar a la papelera la copia en ${ext(t)}` }); ck.addEventListener('change', () => repaint()); checks.set(t.path, { ck, keep: best.path, t });
-    return h('div', { class: 'dprow' }, h('label', { class: 'dptrash' }, ck, ' Mandar a la papelera'), info, h('button', { class: 'pill', onclick: () => { choose(t); repaint(true); } }, 'Usar esta'));
+    const ck = h('input', { type: 'checkbox', 'aria-label': `Apartar la copia en ${ext(t)} de ${t.t}` });
+    ck.addEventListener('click', e => { // con Shift marca o desmarca todo el tramo desde la última que tocaste
+      const all = [...checks.values()].map(c => c.ck), k = all.indexOf(ck);
+      if (e.shiftKey && lastCk >= 0 && lastCk < all.length && lastCk !== k) { const [a, b] = [Math.min(lastCk, k), Math.max(lastCk, k)]; for (let j = a; j <= b; j++) all[j].checked = ck.checked; }
+      lastCk = k; repaint();
+    });
+    checks.set(t.path, { ck, keep: best.path, t });
+    return h('div', { class: 'dprow' }, h('label', { class: 'dptrash' }, ck, ' Apartar'), info, h('button', { class: 'pill', onclick: () => { choose(t); repaint(true); } }, 'Usar esta'));
   }
   function dlg(title, intro, build) {
     const veil = h('div', { class: 'dlg-veil', style: { background: 'rgba(5,5,7,.4)' } }); const close = () => veil.remove();
-    const checks = new Map(); const body = h('div', { class: 'dplist' }); const go2 = pill('Mandar a la papelera', null, () => trash(), 'pri');
+    const checks = new Map(); const body = h('div', { class: 'dplist' }); const go2 = pill('Apartar', null, () => trash(), 'pri'); lastCk = -1;
+    // selección en lote: todas, ninguna, o todas las de un artista
+    const setAll = f => { checks.forEach(c => { c.ck.checked = f(c.t); }); repaint(); };
+    const artSel = h('button', { class: 'pill', 'aria-haspopup': 'menu' }, 'Por artista');
+    const bar = h('div', { class: 'dpbar' }, h('button', { class: 'pill', onclick: () => setAll(() => true) }, 'Marcar todas'), h('button', { class: 'pill', onclick: () => setAll(() => false) }, 'Ninguna'), artSel);
+    let arts = [];
+    artSel.addEventListener('click', e => { const r = artSel.getBoundingClientRect(); showCtx({ clientX: r.left, clientY: r.bottom + 6, target: artSel }, 'Marcar las copias de', arts.map(a => ({ label: a, act: () => { checks.forEach(c => { if (c.t.a === a) c.ck.checked = true; }); repaint(); } }))); const m = document.querySelector('.ctx'); if (m) m.classList.add('dpctx'); });
+    const fillArts = () => { arts = [...new Set([...checks.values()].map(c => c.t.a))].sort((x, y) => x.localeCompare(y, 'es')); bar.style.display = checks.size > 1 ? '' : 'none'; };
     const repaint = rebuild => {
-      if (rebuild) { checks.clear(); setTimeout(() => { const n = build(checks, repaint); if (!n.length) { close(); toast('Ya no quedan copias repetidas.'); return; } body.replaceChildren(...n); repaint(); }, 1700); return; }
+      if (rebuild) { checks.clear(); setTimeout(() => { const n = build(checks, repaint); if (!n.length) { close(); toast('Ya no quedan copias repetidas.'); return; } body.replaceChildren(...n); fillArts(); repaint(); }, 1700); return; }
       const sel = [...checks.values()].filter(c => c.ck.checked); go2.disabled = !sel.length;
-      go2.textContent = sel.length ? `Mandar ${plural(sel.length, 'copia', 'copias')} a la papelera (${mb(sel.reduce((s, c) => s + (c.t.size || 0), 0))})` : 'Mandar a la papelera';
+      go2.textContent = sel.length ? `Apartar ${plural(sel.length, 'copia', 'copias')} (${mb(sel.reduce((s, c) => s + (c.t.size || 0), 0))})` : 'Apartar';
     };
     function trash() {
       const sel = [...checks.values()].filter(c => c.ck.checked); if (!sel.length) return;
-      confirmBox(`¿Mandar ${plural(sel.length, 'copia', 'copias')} a la papelera?`, `Van a la Papelera de reciclaje de Windows (${mb(sel.reduce((s, c) => s + (c.t.size || 0), 0))}); si te arrepientes, las recuperas desde ahí. La copia que suena de cada canción se queda donde está.`, 'Mandar a la papelera', async () => {
-        try { const n = await invoke('trash_copies', { pairs: sel.map(c => ({ keep: c.keep, path: c.t.path })) }); close();
-          toast(`Listo: mandé ${plural(n, 'copia', 'copias')} a la papelera.`, 3600); if (NATIVE) await NATIVE.rescan(false); }
-        catch (e) { toast('No mandé nada a la papelera. ' + e, 5200); }
+      confirmBox(`¿Apartar ${plural(sel.length, 'copia', 'copias')}?`, `Nada se borra del todo (${mb(sel.reduce((s, c) => s + (c.t.size || 0), 0))}). Si la unidad tiene Papelera de reciclaje, van ahí. Si no la tiene, como pasa en las unidades de red, se mueven a la carpeta "Groma - copias apartadas" en esa misma unidad, y las puedes devolver desde Ajustes. La copia que suena de cada canción se queda donde está.`, 'Apartar', async () => {
+        go2.disabled = true; go2.textContent = 'Apartando…';
+        try {
+          const raw = await invoke('trash_copies', { pairs: sel.map(c => ({ keep: c.keep, path: c.t.path })) });
+          const r = typeof raw === 'string' ? JSON.parse(raw) : { recycled: raw, moved: 0, failed: [] }; close();
+          const parts = [];
+          if (r.recycled) parts.push(`mandé ${plural(r.recycled, 'copia', 'copias')} a la Papelera de reciclaje`);
+          if (r.moved) parts.push(`moví ${plural(r.moved, 'copia', 'copias')} a ${r.folder}, porque esa unidad no tiene papelera. Te abrí esa carpeta para que borres lo que quieras`);
+          toast((parts.length ? 'Listo: ' + parts.join(' y ') + '.' : 'No aparté ninguna copia.') + (r.failed && r.failed.length ? ` ${plural(r.failed.length, 'copia quedó', 'copias quedaron')} donde estaba${r.failed.length > 1 ? 'n' : ''}, sin tocar.` : ''), 6400);
+          if (NATIVE) await NATIVE.rescan(false);
+        } catch (e) { repaint(); toast('No aparté nada. ' + e, 5200); }
       });
     }
-    const box = h('div', { class: 'confirm dpdlg', role: 'dialog', 'aria-modal': 'true' }, h('b', { style: { fontSize: '16px' } }, title), h('p', { class: 'sub' }, intro), body,
+    const box = h('div', { class: 'confirm dpdlg', role: 'dialog', 'aria-modal': 'true' }, h('b', { style: { fontSize: '16px' } }, title), h('p', { class: 'sub' }, intro), bar, body,
       h('div', { class: 'row', style: { justifyContent: 'flex-end', gap: '8px', marginTop: '14px' } }, h('button', { class: 'pill', onclick: close }, 'Cerrar'), go2));
     veil.addEventListener('click', e => { if (e.target === veil) close(); }); veil.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-    body.replaceChildren(...build(checks, repaint)); veil.append(box); document.body.append(veil); repaint();
+    body.replaceChildren(...build(checks, repaint)); fillArts(); veil.append(box); document.body.append(veil); repaint();
   }
-  const intro = 'Groma muestra la canción una sola vez y suena la copia de mejor calidad, o la que elijas con Usar esta. Las copias que marques van a la Papelera de reciclaje, no se borran del todo.';
+  const intro = 'Groma muestra la canción una sola vez y suena la copia de mejor calidad, o la que elijas con Usar esta. Las copias que marques se apartan: van a la Papelera de reciclaje o, si la unidad no tiene, a una carpeta aparte en esa misma unidad. Nada se borra del todo. Con Shift marcas un tramo entero.';
   return {
     groups, mb, quality,
+    restore() { confirmBox('¿Devolver las copias apartadas?', 'Las copias que Groma movió a "Groma - copias apartadas" vuelven a su carpeta original, si ese lugar sigue libre.', 'Devolver', async () => { try { const n = await invoke('restore_apartadas'); toast(n ? `Devolví ${plural(n, 'copia', 'copias')} a su lugar.` : 'No había copias apartadas para devolver.', 4200); if (n && NATIVE) await NATIVE.rescan(false); } catch (e) { toast('No pude devolverlas. ' + e, 5200); } }); },
     // las copias de una canción, desde su menú
     one(t) {
       const dk = t.dk;
@@ -4079,6 +4655,366 @@ const DUPES = (() => {
         row(g.best, g.best, checks, repaint), ...g.rest.map(t => row(t, g.best, checks, repaint)))));
     }
   };
+})();
+
+/* ---------- barra izquierda nueva (vista previa: se prende con html.sb2) ----------
+   Una sola gota de cristal para toda la barra, Géneros y Carpetas dentro de Biblioteca, Carpetas como árbol aquí mismo,
+   tus playlists aparte de las que arma Groma, las playlists como fundas con vinilos y la búsqueda de vinilos como barrita de pasos. */
+const SB2 = (() => {
+  const on = () => document.documentElement.classList.contains('sb2');
+  const side = document.querySelector('.side');
+  let built = false, drop = null, dropL = null;
+  const SEEN = 'groma-plseen'; let seen = new Set(load(SEEN, []));
+  // la primera vez, las playlists que ya tenías cuentan como vistas: el punto es solo para las que se creen desde ahora
+  if (localStorage.getItem(SEEN) == null) { PL.forEach(p => seen.add(p.id)); save(SEEN, [...seen]); }
+  const born = pl => { const t = parseInt(String(pl.id).slice(1), 36); return isFinite(t) ? t : 0; };
+  const isNew = pl => pl.id !== FAV && !seen.has(pl.id) && Date.now() - born(pl) < 3 * 864e5;
+  const isGroma = pl => pl.groma || /^Groma: /.test(pl.name);
+  function markSeen(id) { if (seen.has(id)) return; seen.add(id); save(SEEN, [...seen]); }
+  function build() {
+    if (built || !on()) return; built = true;
+    // Géneros y Carpetas pasan dentro de Biblioteca
+    const nav = $('nav'), g = nav.querySelector('[data-v="genres"]'), f = nav.querySelector('[data-v="folders"]');
+    const openK = 'groma-sbbib'; let open = load(openK, false);
+    const tog = h('button', { class: 'sbtog', 'aria-expanded': String(open) }, h('span', { class: 'sbic', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 4v16M9.5 4v16M14 5l4.5 14.5"/></svg>' }), h('span', { class: 'lbl' }, 'Biblioteca'), h('i', { class: 'sbch', html: ICON.chev }));
+    const sub = h('div', { class: 'sbsub' + (open ? ' open' : '') }); sub.append(g, f);
+    const tree = h('div', { class: 'stree' }); sub.append(tree);
+    tog.addEventListener('click', () => { open = !open; save(openK, open); tog.setAttribute('aria-expanded', String(open)); sub.classList.toggle('open', open); setTimeout(place, 10); setTimeout(() => place(), 260); });
+    nav.append(tog, sub);
+    // Carpetas ya no abre una página: despliega el árbol aquí mismo, debajo (se reemplaza el botón para quitarle el clic de antes)
+    const f2 = f.cloneNode(true); f2.removeAttribute('data-v'); f2.dataset.fold = '1'; f.replaceWith(f2);
+    f2.classList.add('sbfold'); f2.setAttribute('aria-expanded', String(!!S.stree)); f2.append(h('i', { class: 'sbch sbch2', html: ICON.chev }));
+    f2.addEventListener('click', () => { S.stree = !S.stree; saveS(); f2.setAttribute('aria-expanded', String(!!S.stree)); drawTree(); setTimeout(() => place(false), 20); });
+    drawTree();
+    // sin Canciones al azar
+    const sh = document.querySelector('#nav2 [data-act="shuffle"]'); if (sh) sh.remove();
+    // una sola gota para toda la barra, pegada al fondo (no flota)
+    drop = h('div', { class: 'sbdrop', 'aria-hidden': 'true' }); side.prepend(drop); dropL = GRAV.liquid(drop, 'y');
+    $('pls').addEventListener('scroll', () => place(false), { passive: true });
+    new ResizeObserver(() => place(false)).observe(side);
+  }
+  function drawTree() {
+    const tree = side.querySelector('.stree'); if (!tree) return; tree.replaceChildren();
+    const f = side.querySelector('.sbfold'); if (f) f.classList.toggle('open', !!S.stree);
+    if (!S.stree) return;
+    const walk = (n, depth) => {
+      const kids = [...n.kids.values()].sort((a, b) => cmp(a.name, b.name)), op = !!S.tree[n.path];
+      const row = h('button', { class: 'snode' + (op ? ' open' : ''), style: { paddingLeft: 38 + depth * 14 + 'px' }, title: n.path },
+        h('i', { class: 'sbch' + (kids.length ? '' : ' none'), html: ICON.chev, onclick: e => { e.stopPropagation(); S.tree[n.path] = !op; saveS(); drawTree(); place(false); } }),
+        h('span', { class: 'lbl' }, n.name), h('small', null, num(n.count)));
+      row.addEventListener('click', () => go({ v: 'folder', k: n.path }));
+      // mover un álbum: suéltalo sobre una carpeta (por ahora solo vista previa, no toca archivos)
+      row.addEventListener('dragover', e => { e.preventDefault(); row.classList.add('drop'); });
+      row.addEventListener('dragleave', () => row.classList.remove('drop'));
+      row.addEventListener('drop', e => { e.preventDefault(); row.classList.remove('drop'); toast(`Vista previa: aquí te preguntaría antes de mover el álbum a ${n.name}. No se movió nada.`); });
+      tree.append(row); if (op) kids.forEach(k => walk(k, depth + 1));
+    };
+    LIB.tree.forEach(n => walk(n, 0));
+    if (!LIB.tree.length) tree.append(h('p', { class: 'snone' }, 'Aún no agregaste carpetas de música.'));
+    tree.append(h('button', { class: 'snode snew', style: { paddingLeft: '38px' }, onclick: () => toast('Vista previa: aquí pedirías el nombre y te preguntaría antes de crear la carpeta.') }, h('i', { class: 'sbch', html: ICON.plus }), h('span', { class: 'lbl' }, 'Nueva carpeta')));
+  }
+  // la gota se desliza a lo que esté elegido en cualquier parte de la barra
+  function place(animate = true) {
+    if (!drop) return; const sel = side.querySelector('#nav button.on, #nav2 button.on, .pl.on, .snode.on');
+    if (!sel || !sel.offsetParent) { drop.style.opacity = 0; return; }
+    const sr = side.getBoundingClientRect(), r = sel.getBoundingClientRect();
+    const pls = $('pls'); if (pls.contains(sel) || (sel.closest('.stree'))) { const box = sel.closest('.stree') || pls; const pr = box.getBoundingClientRect(); if (r.bottom < pr.top + 8 || r.top > pr.bottom - 8 || !pr.height) { drop.style.opacity = 0; return; } }
+    drop.style.opacity = 1; drop.style.left = (r.left - sr.left) + 'px'; drop.style.width = r.width + 'px';
+    dropL.move(r.top - sr.top, r.height, animate && !S.reduce);
+  }
+  // una funda: la portada de la playlist y los vinilos de sus álbumes que más suenan asomando
+  function sleeve(pl, tr) {
+    const own = plImg(pl), albums = []; const seenA = new Set();
+    const w = new Map(); tr.forEach(i => { const a = LIB.tracks[i].al; w.set(a, (w.get(a) || 0) + 1 + (PC[LIB.tracks[i].path] || 0)); });
+    // primero los vinilos especiales (los que tienen foto del disco real); después, los álbumes que más suenan
+    const discOf = al => { try { const d = DISC.forAlbum(al, WEB.peekVinyl(al)); return d && d.img ? d.img : null; } catch (e) { return null; } };
+    const ranked = [...w.entries()].map(([a, n]) => { const al = LIB.albums[a]; return { al, n, d: al ? discOf(al) : null }; }).sort((x, y) => (!!y.d - !!x.d) || (y.n - x.n));
+    ranked.forEach(r => { if (r.al && !seenA.has(r.al.key) && albums.length < 3) { seenA.add(r.al.key); albums.push(r); } });
+    const art = h('span', { class: 'slv' });
+    const vys = albums.map(({ al, d }, k) => { const v = h('i', { class: 'vy v' + k + (d ? ' photo' : '') }, h('b')); if (d) v.style.backgroundImage = `url("${d}")`; else if (al && al.cover) coverURL(al.cover).then(u => { if (u) v.firstChild.style.backgroundImage = `url("${u}")`; }); return v; });
+    // al frente va la foto de la playlist: la tuya, o el mosaico de portadas que usa la playlist
+    const covers = own ? [] : [...new Set(tr.map(i => LIB.albums[LIB.tracks[i].al].cover).filter(Boolean))].slice(0, 4);
+    const cv = h('span', { class: 'cv' + (own || covers.length === 1 ? ' one' : '') });
+    if (own) cv.append(h('img', { src: own, alt: '' })); else covers.forEach(c => coverURL(c).then(u => { if (u) cv.append(h('img', { src: u, alt: '' })); }));
+    if (pl.id === FAV && !own && !covers.length) cv.innerHTML = ICON.starOn.replace('<svg', '<svg width="14" height="14"');
+    art.append(...vys.reverse(), cv);
+    return art;
+  }
+  function renderPLs2() {
+    const box = $('pls'); box.replaceChildren();
+    const row = pl => {
+      const tr = plTracks(pl), n = isNew(pl);
+      const b = h('button', { class: 'pl pl2' + (pl.pin ? ' pin' : '') + (here().v === 'playlist' && here().k === pl.id ? ' on' : ''), 'data-id': pl.id },
+        sleeve(pl, tr), h('span', { class: 'plt' }, h('b', null, pl.name.replace(/^Groma: /, '')), h('span', null, tr.length ? plural(tr.length, 'canción', 'canciones') : 'Vacía')), n ? h('i', { class: 'plnew', title: 'Nueva' }) : null);
+      b.addEventListener('click', () => { markSeen(pl.id); go({ v: 'playlist', k: pl.id }); });
+      GRAV.hold(b, e => ctxPl(e, pl)); dropTarget(b, idxs => addToPl(pl, idxs));
+      return b;
+    };
+    const mine = [...PL.filter(p => p.id === FAV), ...PL.filter(p => p.id !== FAV && !isGroma(p) && p.pin), ...PL.filter(p => p.id !== FAV && !isGroma(p) && !p.pin)];
+    const gro = PL.filter(p => p.id !== FAV && isGroma(p));
+    mine.forEach(p => box.append(row(p)));
+    if (gro.length) { box.append(h('p', { class: 'plsh' }, 'De Groma')); gro.forEach(p => box.append(row(p))); }
+    const sh = side.querySelector('.sh span'); if (sh) sh.textContent = 'Tus playlists';
+    requestAnimationFrame(() => place(false));
+  }
+  // buscando vinilos: una barrita de pasos que cae al agujero negro
+  function scanBar(c, i, n, busy, label) {
+    const N = 22, done = Math.round(i / Math.max(1, n) * N);
+    const bar = h('span', { class: 'sbar', 'aria-hidden': 'true' }); for (let k = 0; k < N; k++) bar.append(h('i', { class: k < done ? 'on' : '' }));
+    bar.append(h('b', { class: 'sbhole' }));
+    const pct = n ? Math.floor(i / n * 100) : 0; c.style.setProperty('--p', pct);
+    c.replaceChildren(h('span', { class: 'sbl' }, busy ? 'MusicBrainz ocupado, reintento' : (label || 'Buscando vinilos'), h('small', null, `${num(i)} de ${num(n)}`)), bar, h('span', { class: 'short', 'aria-hidden': 'true' }, h('i'), `${pct}%`));
+    c.classList.add('sb2scan'); c.title = `${label || 'Buscando vinilos'}: ${i} de ${n}`;
+  }
+  return { on, build, place, renderPLs2, drawTree, scanBar, markSeen };
+})();
+// cuando la barra nueva está prendida, las playlists se dibujan como fundas y la gota sigue a lo elegido
+{ const old = renderPLs; renderPLs = function () { if (SB2.on()) { SB2.build(); return SB2.renderPLs2(); } return old.apply(this, arguments); }; }
+{ const old = setNav; setNav = function (v) { old.apply(this, arguments); if (SB2.on()) { SB2.build(); document.querySelectorAll('.snode').forEach(b => b.classList.remove('on')); SB2.place(); } }; }
+/* ---------- barra derecha (vista previa de variantes: html.rs-a … rs-e) ----------
+   Una fila chica con el vinilo girando y el título en vez de la portada grande, pestañas con la gota y la letra tipo karaoke. */
+const RS2 = (() => {
+  const rs = $('rside'); let built = false;
+  function build() {
+    if (built) return; built = true;
+    const vy = h('i', { class: 'rvy' }, h('b')), tt = h('b', { class: 'rmt' }), ta = h('span', { class: 'rma' });
+    const mini = h('div', { class: 'rmini' }, vy, h('div', { class: 'rmtx' }, tt, ta));
+    const rc = $('rCover'), sync = () => { const im = rc.querySelector('img'); vy.firstChild.style.backgroundImage = im ? `url("${im.src}")` : ''; tt.textContent = $('rTitle').textContent; ta.textContent = $('rArtist').textContent; };
+    new MutationObserver(sync).observe(rc, { childList: true, subtree: true, attributes: true }); new MutationObserver(sync).observe($('rTitle'), { childList: true, characterData: true, subtree: true });
+    rs.querySelector('.tabs').before(mini); sync();
+    GRAV.liquidGroup(rs.querySelector('.tabs'), 'x');
+  }
+  const on = () => /\brs-[a-e]\b/.test(document.documentElement.className);
+  if (on()) build();
+  return { build, on };
+})();
+/* ---------- barra derecha nueva (vista previa: html.rs3d) ----------
+   Dos pestañas: Álbum (la funda en 3D que se gira con el mouse, con el vinilo que sale, y debajo créditos y archivo) y Lo que sigue (la cola). */
+const RS3 = (() => {
+  const rs = $('rside'); let built = false, pane = 'al', rot = { x: -8, y: -24 }, out = false, curKey = null, obj, stage, vyl, facesBack, spineTxt, info;
+  const tabsEl = h('div', { class: 'tabs r3tabs', role: 'group', 'aria-label': 'Qué mostrar' });
+  const mk = (k, l) => h('button', { 'aria-pressed': String(pane === k), onclick: () => setPane(k) }, l);
+  function setPane(k) { pane = k; [...tabsEl.querySelectorAll('button')].forEach((b, i) => b.setAttribute('aria-pressed', String(['al', 'q'][i] === k))); rs.classList.toggle('r3q', k === 'q'); if (k === 'q' && typeof uiRight === 'function') { rTab = 'q'; uiRight(); } }
+  function apply(anim) { if (!obj) return; obj.style.transition = anim && !S.reduce ? 'transform .7s cubic-bezier(.22,1,.36,1)' : 'none'; obj.style.transform = `rotateX(${rot.x}deg) rotateY(${rot.y}deg)`; }
+  function build() {
+    if (built) return; built = true;
+    tabsEl.append(mk('al', 'Álbum'), mk('q', 'Lo que sigue'));
+    // la funda: frente, contraportada, lomo y cantos; el vinilo adentro, sale por el lado abierto
+    const F = cls => h('div', { class: 'a3f ' + cls });
+    facesBack = F('back'); spineTxt = h('span');
+    vyl = h('div', { class: 'a3vy' }, h('b'));
+    obj = h('div', { class: 'a3obj' }, vyl, F('front'), facesBack, h('div', { class: 'a3f spine' }, spineTxt), F('edge-r'), F('edge-t'), F('edge-b'));
+    stage = h('div', { class: 'a3stage', tabindex: 0, 'aria-label': 'El álbum en 3D: arrástralo para girarlo' }, obj);
+    const btn = (l, fn) => h('button', { onclick: fn }, l);
+    const views = h('div', { class: 'a3views', role: 'group', 'aria-label': 'Ver' },
+      btn('Frente', () => { rot = { x: -8, y: -24 }; out = false; paintOut(); apply(true); }),
+      btn('Atrás', () => { rot = { x: -6, y: 180 - 20 }; out = false; paintOut(); apply(true); }),
+      btn('Lomo', () => { rot = { x: -4, y: 84 }; out = false; paintOut(); apply(true); }),
+      btn('Vinilo', () => { rot = { x: -10, y: -18 }; out = !out; paintOut(); apply(true); }));
+    info = h('div', { class: 'a3info' });
+    const box = h('div', { class: 'ralb' }, stage, views, info);
+    rs.querySelector('.tabs').after(tabsEl, box);
+    // girar con el mouse o el dedo
+    let drag = null;
+    stage.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, r: { ...rot } }; stage.setPointerCapture(e.pointerId); stage.classList.add('drag'); });
+    stage.addEventListener('pointermove', e => { if (!drag) return; rot.y = drag.r.y + (e.clientX - drag.x) * .6; rot.x = Math.max(-60, Math.min(60, drag.r.x - (e.clientY - drag.y) * .4)); apply(false); });
+    const up = () => { drag = null; stage.classList.remove('drag'); }; stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+    stage.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') rot.y -= 15; else if (e.key === 'ArrowRight') rot.y += 15; else if (e.key === 'ArrowUp') rot.x = Math.min(60, rot.x + 10); else if (e.key === 'ArrowDown') rot.x = Math.max(-60, rot.x - 10); else return; e.preventDefault(); apply(true); });
+    apply(false);
+    new MutationObserver(() => paint()).observe($('rTitle'), { childList: true, characterData: true, subtree: true });
+    new MutationObserver(() => paintCover()).observe($('rCover'), { childList: true, subtree: true, attributes: true });
+    paint();
+  }
+  function paintOut() { obj.classList.toggle('out', out); }
+  function paintCover() {
+    const im = $('rCover').querySelector('img'), u = im ? im.src : '';
+    obj.querySelector('.front').style.backgroundImage = u ? `url("${u}")` : '';
+    // la etiqueta del vinilo: la foto del disco real si Groma la tiene, si no la portada
+    vyl.firstChild.style.backgroundImage = u ? `url("${u}")` : '';
+  }
+  // el lomo a veces viene escaneado acostado: se pone de pie para que calce en el canto
+  function portrait(u) { return new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { if (im.height >= im.width) return res(u); try { const c = document.createElement('canvas'); c.width = im.height; c.height = im.width; const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate(-Math.PI / 2); g.drawImage(im, -im.width / 2, -im.height / 2); res(c.toDataURL('image/jpeg', .9)); } catch (e) { res(null); } }; im.onerror = () => res(null); im.src = u; }); }
+  function paint() {
+    const t = curT(); if (!t || !obj) return; const al = LIB.albums[t.al]; if (!al) return;
+    if (curKey !== al.key) { curKey = al.key; out = false; paintOut();
+      // contraportada: la lista de canciones del disco, como viene atrás en una funda (no es una foto)
+      const list = al.tracks.map(i => LIB.tracks[i]).filter(x => x.dup == null).sort((a, b) => (a.dn - b.dn) || (a.n - b.n));
+      facesBack.replaceChildren(h('b', { class: 'a3bt' }, al.t), h('span', { class: 'a3ba' }, al.a), h('ol', null, ...list.slice(0, 14).map((x, k) => h('li', null, h('i', null, String(k + 1)), x.t))), list.length > 14 ? h('span', { class: 'a3more' }, `y ${list.length - 14} más`) : null);
+      spineTxt.textContent = `${al.a}  ${al.t}`; }
+    paintCover();
+    // contraportada y lomo reales, si MusicBrainz los tiene; mientras tanto (o si no hay) quedan la lista y el lomo de texto
+    if (paint._al !== al.key) { paint._al = al.key; obj.classList.remove('hasback', 'hasspine'); obj.querySelector('.back').style.backgroundImage = ''; obj.querySelector('.spine').style.backgroundImage = '';
+      const v = S.web !== false ? WEB.peekVinyl(al) : null, k = al.key;
+      const go2 = v2 => v2 && DISC.sleeve(al, v2).then(r => { if (!r || paint._al !== k) return; if (r.back) { facesBack.style.backgroundImage = `url("${r.back}")`; obj.classList.add('hasback'); } if (r.spine) portrait(r.spine).then(u => { if (u && paint._al === k) { obj.querySelector('.spine').style.backgroundImage = `url("${u}")`; obj.classList.add('hasspine'); } }); }).catch(() => {});
+      if (v) go2(v); else if (S.web !== false && S.wVinyl !== false) WEB.vinyl(al).then(go2).catch(() => {});
+      // el disco real (la foto recortada) también sale de la funda, si Groma ya la tiene
+      const d = v && DISC.forAlbum(al, v); vyl.classList.toggle('photo', !!(d && d.img)); vyl.style.backgroundImage = d && d.img ? `url("${d.img}")` : ''; }
+    // créditos y archivo
+    const row = (k, v) => v ? h('div', { class: 'a3row' }, h('span', null, k), h('b', null, v)) : null;
+    const ext = (String(t.fname || t.path || '').split('.').pop() || '').toUpperCase(), loss = dupLossless(t), kb = dupKbps(t);
+    const qual = loss ? [t.bits ? t.bits + ' bit' : '', t.sr ? (t.sr / 1000).toFixed(t.sr % 1000 ? 1 : 0) + ' kHz' : ''].filter(Boolean).join(', ') : (kb ? kb + ' kbps' : '');
+    const mb = t.size ? (t.size / 1048576).toFixed(t.size > 104857600 ? 0 : 1) + ' MB' : '';
+    const cred = h('div', { class: 'a3grp' });
+    info.replaceChildren(
+      h('div', { class: 'a3head' }, h('b', null, al.t), h('span', null, [al.a, t.y].filter(Boolean).join(', '))),
+      cred,
+      h('div', { class: 'a3grp' }, h('p', { class: 'a3h' }, 'Archivo'), row('Formato', [ext, loss ? 'sin pérdida' : 'con pérdida'].join(', ')), row('Calidad', qual), row('Tamaño', mb), row('Duración', t.d ? fmt(t.d) : ''),
+        h('button', { class: 'a3open', onclick: () => revealInFolder(t.path) }, h('span', { html: ICON.folder }), 'Abrir carpeta')));
+    const show = w => { if (curT() !== t) return; w = w || {}; const parts = [...(w.with && w.with.length ? [['Con', w.with.join(', ')]] : []), ...(w.credits || [])]; cred.replaceChildren(h('p', { class: 'a3h' }, 'Créditos'), ...(parts.length ? parts.map(([k, v]) => row(k, v)) : [h('p', { class: 'a3none' }, 'MusicBrainz no trae créditos para esta canción.')])); };
+    cred.replaceChildren(h('p', { class: 'a3h' }, 'Créditos'), h('p', { class: 'a3none' }, 'Buscando créditos…'));
+    if (rs.offsetParent && S.web !== false) WEB.song(t).then(show).catch(() => show({})); else show(window.__mockCred || {});
+  }
+  const on = () => document.documentElement.classList.contains('rs3d');
+  if (on()) build();
+  return { build, on, setPane, paint, refresh: () => { paint._al = null; curKey = null; paint(); } };
+})();
+
+/* ---------- la biblioteca como cajón de discos (Álbumes > Cajón) ----------
+   Los discos van apilados de arriba a abajo, de lomo, con el texto derecho para leerlo sin girar la cabeza.
+   Se recorren arrastrando con el mouse (con inercia), con la rueda o con las flechas.
+   El disco que eliges sale un poco del cajón y se abre al lado, grande, con sus datos. Si no hay espacio al lado,
+   se abre ahí mismo, entre los lomos.
+   El lomo: el real de MusicBrainz cuando existe; si no, el color del borde de la portada con artista y álbum. */
+// la portada del detalle usa la misma imagen que ya cargó el lomo, así no vuela un cuadro con iniciales mientras llega
+const CVU = new Map();
+function cdCover(al) { const u = al.cover && CVU.get(al.cover); if (!u) { const b = h('div', { class: 'cdcv' + (al.cover ? ' wait' : '') }, coverBox('cv', al.cover, al.t)); return b; }
+  const im = new Image(); im.alt = ''; im.src = u; im.className = 'ok'; return h('div', { class: 'cdcv' }, h('div', { class: 'cv' }, im)); }
+const CRATE = (() => {
+  const lumCache = new Map();
+  // qué tan claro es el borde de la portada, para escribir encima en negro o en blanco
+  function edgeTone(u) {
+    if (lumCache.has(u)) return Promise.resolve(lumCache.get(u));
+    return new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { try { const c = document.createElement('canvas'); c.width = 32; c.height = 4; const x = c.getContext('2d'); x.drawImage(im, 0, 0, im.width, Math.max(1, im.height * .06), 0, 0, 32, 4); const d = x.getImageData(0, 0, 32, 4).data; let l = 0; for (let i = 0; i < d.length; i += 4) l += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; l /= d.length / 4; lumCache.set(u, l); res(l); } catch (e) { res(80); } }; im.onerror = () => res(80); im.src = u; });
+  }
+  function spineOf(al) {
+    const sp = h('div', { class: 'csp' }, h('span', { class: 'ca' }, al.a), h('span', { class: 'ct' }, al.t), al.y ? h('span', { class: 'cy' }, String(al.y)) : null);
+    // la portada se carga cuando el lomo está cerca de la vista (con miles de álbumes no se cargan todas juntas)
+    sp._load = () => { if (sp._ld) return; sp._ld = true; if (al.cover) coverURL(al.cover).then(u => { if (!u) return; CVU.set(al.cover, u); sp.style.setProperty('--cv', `url("${u}")`); edgeTone(u).then(l => sp.classList.toggle('lt', l > 160)); }); else sp.classList.add('none'); };
+    // cuando la búsqueda del vinilo termina o eliges otra edición, se vuelve a preguntar; si la nueva no tiene lomo, vuelve el generado
+    sp._real = force => { if ((sp._asked && !force) || typeof DISC === 'undefined' || !DISC.sleeve) return; sp._asked = true; const v = WEB.peekVinyl(al); if (!v || !v.rel) { if (force) sp.classList.remove('real'); return; }
+      DISC.sleeve(al, v).then(r => { if (r && r.spine) { sp.classList.add('real'); sp.style.setProperty('--sp', `url("${r.spine}")`); } else sp.classList.remove('real'); }).catch(() => {}); };
+    return sp;
+  }
+  function menu(e, al, it) {
+    showCtx(e, al.t, [{ label: 'Abrir el álbum', icon: 'disc', act: () => go({ v: 'album', k: al.key }) }, { label: 'Reproducir', icon: 'play', act: () => playList(al.tracks, 0) },
+      { label: 'Buscar el lomo otra vez', icon: 'refresh', act: () => { const v = WEB.peekVinyl(al); if (!v || !v.rel) { toast('Groma todavía no sabe qué edición es. Elige el vinilo primero.'); return; } DISC.forgetSleeve(v); it.querySelector('.csp')._real(true); toast('Busco el lomo en MusicBrainz.'); } },
+      typeof chooseVinyl === 'function' ? { label: 'Elegir vinilo', icon: 'disc', act: () => chooseVinyl(al) } : null].filter(Boolean));
+  }
+  // lo que se ve del disco elegido: portada grande, datos y botones
+  function detail(al, small) {
+    const facts = [al.y, plural(al.tracks.length, 'canción', 'canciones'), typeof fmtLong === 'function' ? fmtLong(al.d) : null].filter(Boolean).join(', ');
+    const tl = al.t.length > 36 ? ' xl' : al.t.length > 20 ? ' l' : '';
+    // las canciones, en números romanos como en la página del álbum; tocar una la pone a sonar
+    // las canciones en sus caras, como en la página del álbum: con espacio van lado a lado (Lado A | Lado B)
+    const row = (i, k) => { const t = LIB.tracks[i]; return h('li', { onclick: () => playList(al.tracks, k) }, h('span', { class: 'n' }, roman(t.n || k + 1)), h('span', { class: 'st' }, t.t), h('span', { class: 'sd' }, fmt(t.d))); };
+    const faces = [];
+    if (al.tracks.length >= 4) { const by = new Map(); al.tracks.forEach((i, k) => { const d = al.discs > 1 ? LIB.tracks[i].dn : 1; if (!by.has(d)) by.set(d, []); by.get(d).push(k); });
+      by.forEach(ks => { if (ks.length < 2) { faces.push(ks); return; } const tot = ks.reduce((s2, k) => s2 + (LIB.tracks[al.tracks[k]].d || 0), 0); let acc = 0, cut = 1, best = Infinity; for (let j = 1; j < ks.length; j++) { acc += LIB.tracks[al.tracks[ks[j - 1]]].d || 0; const df = Math.abs(tot - 2 * acc); if (df < best) { best = df; cut = j; } } faces.push(ks.slice(0, cut), ks.slice(cut)); }); }
+    else faces.push(al.tracks.map((_, k) => k));
+    const songs = h('div', { class: 'cdsongs' + (faces.length > 1 ? ' faces' : '') }, ...faces.map((ks, f) => h('div', { class: 'cdface' }, faces.length > 1 ? h('p', { class: 'cdlado' }, `Lado ${'ABCDEFGHIJ'[f] || f + 1}`) : null, h('ol', null, ...ks.map(k => row(al.tracks[k], k))))));
+    return h('div', { class: 'cdet' + (small ? ' in' : '') }, h('div', { class: 'cdtop' }, cdCover(al),
+      h('div', { class: 'cdtx' }, h('b', { class: tl.trim() }, al.t), h('span', { class: 'cdar' }, al.a), h('span', { class: 'cdf' }, facts),
+        h('div', { class: 'row cdbt' }, pill('Reproducir', 'play', () => playList(al.tracks, 0), 'pri'), pill('Abrir el álbum', 'disc', () => go({ v: 'album', k: al.key }))))), songs);
+  }
+  function view(list) {
+    const box = h('div', { class: 'crate2' });
+    const stack = h('div', { class: 'cstack', tabindex: '0', role: 'listbox', 'aria-label': 'Cajón de discos' });
+    const side = h('div', { class: 'cside', 'aria-live': 'polite' });
+    box.append(stack, side);
+    let cur = -1, narrow = false;
+    const items = list.map((al, i) => {
+      const it = h('div', { class: 'crec', role: 'option', 'aria-label': `${al.t}, de ${al.a}` }, spineOf(al));
+      it._al = al; it.dataset.alk = al.key;
+      it.addEventListener('click', () => { if (dragged) return; if (box.clientWidth < 480 || (cur === i && !narrow)) return go({ v: 'album', k: al.key }); pick(i); });
+      it.addEventListener('contextmenu', e => { e.preventDefault(); menu(e, al, it); });
+      return it;
+    });
+    stack.append(...items);
+    const io = new IntersectionObserver(es => { let k = 0; es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); const s = e.target.querySelector('.csp'); if (s) { s._load(); s._real(); } } }); }, { root: stack, rootMargin: '300px 0px' });
+    // entrada tipo resorte: los lomos aparecen uno tras otro, con un rebote suave, cuando llegan a la vista
+    const pio = new IntersectionObserver(es => { let k = 0; es.forEach(e => { if (!e.isIntersecting) return; pio.unobserve(e.target); if (S.reduce || !e.target.animate) return; e.target.animate([{ opacity: 0, transform: 'translateY(10px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: Math.min(k++, 14) * 28, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'backwards', composite: 'add' }); }); }, { root: stack, rootMargin: '0px' });
+    items.forEach(x => { io.observe(x); pio.observe(x); });
+    // ¿cabe al lado? si no, el disco se abre en el mismo lugar
+    // el lomo tiene un largo fijo (como un vinilo de verdad): con más espacio caben más columnas, no lomos más largos
+    const SPINE = 700, GAP = 30, SIDE = 420;
+    const fit = () => { const W = box.clientWidth, n = W < SPINE + GAP + SIDE + 40; const c = 1; // una sola columna de lomos largos: el espacio que sobra es para el álbum y sus dos caras
+      box.style.setProperty('--cols', c); box.style.setProperty('--stackw', n ? 'min(100%, ' + (SPINE + 36) + 'px)' : (c * SPINE + (c - 1) * GAP + 36) + 'px');
+      box.style.setProperty('--cw', Math.max(200, Math.min(SPINE, (items[0] ? items[0].clientWidth : SPINE))) + 'px'); if (n === narrow) return; narrow = n; box.classList.toggle('narrow', n); if (cur >= 0) { const c = cur; cur = -1; side.replaceChildren(); items.forEach(x => { const o = x.querySelector('.cdet.in'); if (o) o.remove(); }); pick(c, true); } };
+    let lastCols = 0;
+    const reflow = () => { const n = items.length ? cols() : 0; if (lastCols && n !== lastCols && !S.reduce) { const vis = items.filter(x => { const r = x.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).slice(0, 80); const before = new Map(vis.map(x => [x, x._r])); vis.forEach(x => { const o = before.get(x); if (!o) return; const r = x.getBoundingClientRect(); x.animate([{ transform: `translate(${o.left - r.left}px, ${o.top - r.top}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)', composite: 'add' }); }); } lastCols = n; items.slice(0, 200).forEach(x => { x._r = x.getBoundingClientRect(); }); };
+    const ro = new ResizeObserver(() => { fit(); reflow(); }); ro.observe(box);
+    function pick(i, quiet) {
+      i = clamp(i, 0, items.length - 1); if (i === cur) return;
+      const prev = cur >= 0 ? items[cur] : null; cur = i; const it = items[i], al = list[i];
+      if (prev) { prev.classList.remove('on'); prev.removeAttribute('aria-selected'); const old = prev.querySelector('.cdet.in'); if (old) old.remove(); }
+      it.classList.add('on'); it.setAttribute('aria-selected', 'true');
+      if (narrow && box.clientWidth < 480) { /* muy angosto: solo la lista; tocar abre la página del álbum */ }
+      else if (narrow) { const d = detail(al, true); it.append(d); if (!quiet && !S.reduce) d.animate([{ height: '0px', opacity: 0 }, { height: d.offsetHeight + 'px', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' }); }
+      else {
+        const d = detail(al); const was = side.firstChild;
+        side.append(d);
+        if (!quiet && !S.reduce) {
+          // la portada sale desde el lomo elegido hacia el lado
+          const r = it.getBoundingClientRect(), b = d.querySelector('.cdcv').getBoundingClientRect();
+          void r; void b; d.querySelector('.cdcv').animate([{ transform: 'translateX(-36px) scale(.92)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.22,1,.36,1)' }); // sale del lado del cajón, sin cruzar por encima de los lomos
+          d.querySelector('.cdtx').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: 140, easing: 'ease-out', fill: 'backwards' });
+          if (was) was.remove();
+        } else if (was) was.remove();
+      }
+      // que el elegido quede a la vista
+      const top = it.offsetTop, bot = top + it.offsetHeight;
+      if (top < stack.scrollTop + 40 || bot > stack.scrollTop + stack.clientHeight - 40) glideTo(top - stack.clientHeight * .35);
+    }
+    // arrastrar con el mouse, con inercia: el cajón sigue un poco y frena solo
+    let dragged = false, vy = 0, raf = 0;
+    const glideTo = y => { cancelAnimationFrame(raf); if (S.reduce) { stack.scrollTop = y; return; } const from = stack.scrollTop, t0 = performance.now(); const step = t => { const k = Math.min(1, (t - t0) / 420), e = 1 - Math.pow(1 - k, 3); stack.scrollTop = from + (y - from) * e; if (k < 1) raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); };
+    stack.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('button')) return; cancelAnimationFrame(raf); dragged = false; vy = 0;
+      const y0 = e.clientY, s0 = stack.scrollTop; let ly = e.clientY, lt = performance.now();
+      const mv = ev => { const dy = ev.clientY - y0; if (Math.abs(dy) > 5 && !dragged) { dragged = true; stack.setPointerCapture(e.pointerId); stack.classList.add('drag'); } if (!dragged) return; stack.scrollTop = s0 - dy; const t = performance.now(); vy = (ev.clientY - ly) / Math.max(1, t - lt); ly = ev.clientY; lt = t; };
+      const up = () => { stack.removeEventListener('pointermove', mv); stack.removeEventListener('pointerup', up); stack.removeEventListener('pointercancel', up); stack.classList.remove('drag');
+        if (dragged && !S.reduce) { let v = -vy * 16; const coast = () => { v *= .94; stack.scrollTop += v; if (Math.abs(v) > .4) raf = requestAnimationFrame(coast); }; raf = requestAnimationFrame(coast); }
+        setTimeout(() => { dragged = false; }, 0); };
+      stack.addEventListener('pointermove', mv); stack.addEventListener('pointerup', up); stack.addEventListener('pointercancel', up);
+    });
+    let wv = 0, wraf = 0;
+    stack.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation();
+      // la lista de canciones del álbum abierto se mueve sola, y cuando llega al final sigue el cajón
+      const ls = e.target.closest('.cdsongs'); if (ls && ls.scrollHeight > ls.clientHeight + 2) { const before = ls.scrollTop; ls.scrollTop += e.deltaY * (e.deltaMode === 1 ? 32 : 1); if (ls.scrollTop !== before) return; } cancelAnimationFrame(raf); if (S.reduce) { stack.scrollTop += e.deltaY; return; } wv += e.deltaY * (e.deltaMode === 1 ? 32 : 1); if (!wraf) { const step = () => { const d = wv * .22; stack.scrollTop += d; wv -= d; if (Math.abs(wv) > .5) wraf = requestAnimationFrame(step); else { wv = 0; wraf = 0; } }; wraf = requestAnimationFrame(step); } }, { passive: false });
+    // con varias columnas, arriba y abajo saltan una fila entera
+    const cols = () => { const f = items[0], t0 = f.offsetTop; let n = 1; while (n < items.length && items[n].offsetTop === t0) n++; return n; };
+    stack.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { pick(cur + cols()); e.preventDefault(); } else if (e.key === 'ArrowUp') { pick(cur - cols()); e.preventDefault(); } else if (e.key === 'ArrowRight') { pick(cur + 1); e.preventDefault(); } else if (e.key === 'ArrowLeft') { pick(cur - 1); e.preventDefault(); } else if (e.key === 'Enter' && cur >= 0) go({ v: 'album', k: list[cur].key }); });
+    const onV = e => { if (!box.isConnected) { document.removeEventListener('groma-vinyl', onV); ro.disconnect(); return; } const it = items.find(x => x._al.key === e.detail); if (it) it.querySelector('.csp')._real(true); };
+    document.addEventListener('groma-vinyl', onV);
+    requestAnimationFrame(() => { fit(); pick(0, true); });
+    return Object.assign(box, { _pick: i => pick(i) });
+  }
+  return { view };
+})();
+
+/* ---------- burbujas de metal en el fondo de Inicio ----------
+   Metal líquido, solo en los bordes, para que la página se sienta con peso sin tapar el texto.
+   Cada burbuja es una imagen que se dibuja una sola vez (con su brillo de metal) y luego solo se mueve:
+   así se mueve fluido sin cargar la tarjeta de video. Se detiene si la ventana no se ve o con Reducir movimiento. */
+const METAL = (() => {
+  const TONES = { 'Burbujas de cromo': { lc: '#eef2f8', base: '#26282e' }, 'Burbujas de musgo': { lc: '#f3dd9a', base: '#2d3620' } };
+  const cache = {};
+  function sphere(tone) {
+    if (cache[tone]) return cache[tone]; const t = TONES[tone];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><filter id="m" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur in="SourceAlpha" stdDeviation="26" result="b"/><feSpecularLighting in="b" surfaceScale="16" specularConstant="1.2" specularExponent="18" lighting-color="${t.lc}" result="s"><fePointLight x="120" y="-160" z="380"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="sp"/><feSpecularLighting in="b" surfaceScale="10" specularConstant=".5" specularExponent="10" lighting-color="${t.lc}" result="s2"><fePointLight x="380" y="560" z="160"/></feSpecularLighting><feComposite in="s2" in2="SourceAlpha" operator="in" result="sp2"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="sp"/><feMergeNode in="sp2"/></feMerge></filter></defs><circle cx="200" cy="200" r="170" fill="${t.base}" filter="url(#m)"/></svg>`;
+    return (cache[tone] = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`);
+  }
+  // lugares: siempre pegadas a los bordes, parte afuera de la página
+  const SPOTS = [[96, 4, 300], [103, 36, 200], [92, 88, 330], [78, 80, 120], [-4, 96, 260], [14, -6, 190], [99, 20, 110]];
+  function make() {
+    const tone = S.metalBg || 'Burbujas de cromo'; if (!TONES[tone]) return null;
+    const box = h('div', { class: 'metalbg', 'aria-hidden': 'true' });
+    const img = sphere(tone);
+    SPOTS.forEach(([x, y, r], k) => { const b = h('i', { style: { left: x + '%', top: y + '%', width: r + 'px', height: r + 'px', backgroundImage: img, animationDuration: (16 + k * 3) + 's', animationDelay: (-k * 2.3) + 's' } }); b.classList.add('mb' + (k % 3)); box.append(b); });
+    return box;
+  }
+  document.addEventListener('visibilitychange', () => document.documentElement.classList.toggle('hidden-win', document.hidden));
+  return { make };
 })();
 
   // una cortina oscura tapa la ventana hasta saber si toca la bienvenida o tu biblioteca, para que no se vea nada a medias
@@ -4347,6 +5283,17 @@ const DUPES = (() => {
 
   /* ---------- Novedades: la primera vez que abres una versión nueva ---------- */
   const NOTES = {
+    '0.3.52': {
+      title: 'El tocadiscos Groma',
+      items: [
+        ['list', 'Sonando es un tocadiscos', 'El vinilo del álbum gira en el plato. El piloto toca y pausa, 33 y 45 cambian la velocidad (45 otra vez es 78) y el brazo se arrastra para ir a otra parte. La portada se pone encima con un clic en la miniatura.'],
+        ['list', 'Sala', 'Un eco de concierto que se enciende abajo en Sonando: Club, Teatro o Arena, en Ajustes, Sonando. Ahí también eliges si la velocidad cambia el tono como un vinilo o lo mantiene.'],
+        ['list', 'Calidad a la vista', 'Íconos de Lossless y Máxima calidad, con el formato, los bits y los kHz del archivo.'],
+        ['list', 'Botones del tocadiscos', 'Anterior, tocar y siguiente son los selectores del tocadiscos. La barra es de pasos y cae en el agujero negro. Aleatorio, repetir, letra y cola flotan encima de la cápsula; mini y pantalla grande van en el ⋯.'],
+        ['list', 'Navidrome', 'En Ajustes, Biblioteca: conecta tu servidor por localhost o su IP y escucha su música. Groma solo lee, no cambia nada allá.'],
+        ['list', 'Arreglos', 'Cerrar Groma cierra el mini, la barra izquierda se lee en modo claro, la lupa va más fluida y sin borde de color, la letra ya no parpadea al salir y Sonando abre y cierra sin cortes.']
+      ]
+    },
     '0.3.51': {
       title: 'Modo claro, inglés y la gota de cristal arreglada',
       items: [
@@ -4850,7 +5797,7 @@ const NATIVE = HAS ? (() => {
   }
   if (TAURI.event && TAURI.event.listen) TAURI.event.listen('scan-progress', ev => {
     const p = ev.payload || {}; if (OB.active) { OB.progress(p); return; }
-    if (p.total && p.done < p.total) { chip.textContent = `Leyendo ${num(p.done)} de ${num(p.total)}`; chip.classList.remove('hide'); } else chip.classList.add('hide');
+    if (p.total && p.done < p.total) { chip.innerHTML = `<span class="cf">Leyendo </span>${num(p.done)}<span class="cf"> de </span><span class="cs">/</span>${num(p.total)}`; chip.title = `Leyendo ${num(p.done)} de ${num(p.total)}`; chip.classList.remove('hide'); } else chip.classList.add('hide');
   });
   async function pick() { if (!TAURI.dialog || !TAURI.dialog.open) { toast('No pude abrir el selector de carpetas.'); return null; } const d = await TAURI.dialog.open({ directory: true, multiple: false, title: 'Elige una carpeta de música' }); return Array.isArray(d) ? d[0] : d; }
   async function addFolder() { const dir = await pick(); if (!dir) return; SRC = SRC || []; if (!SRC.some(s => s.path === dir)) SRC.push({ id: Date.now(), type: 'folder', name: baseName(dir), path: dir, n: null, on: true }); saveSrc(); toast(`Leo ${baseName(dir)}. Groma solo la lee: no mueve ni borra nada.`); return rescan(); }
