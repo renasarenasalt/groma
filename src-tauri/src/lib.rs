@@ -403,7 +403,6 @@ fn scan_blocking(app: &AppHandle, roots: Vec<String>) -> Result<Library, String>
     Ok(Library { roots, tracks, read_now, from_memory })
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// Entrega los bytes de una portada para que la ventana la pinte sin quedar "manchada"
 /// por otro origen (así puede sacar sus colores). Solo lee imágenes; nunca escribe.
 #[tauri::command]
@@ -628,14 +627,16 @@ async fn nd_cover(id: String, size: u32) -> Result<Vec<u8>, String> {
     }).await.map_err(|e| e.to_string())?
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        // una sola Groma a la vez: si la abres otra vez, se muestra la que ya está abierta
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let b = tauri::Builder::default();
+    // una sola Groma a la vez: si la abres otra vez, se muestra la que ya está abierta (en Android el sistema ya lo hace)
+    #[cfg(desktop)]
+    let b = b.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
         }))
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+    b.plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![nd_connect, nd_status, nd_forget, nd_api, nd_media, nd_cover, load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, mini_move, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, restore_apartadas, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file, discord::discord_set])
         // cerrar la ventana principal cierra Groma entera: el mini no se queda abierto sin música
         .on_window_event(|w, e| { if let tauri::WindowEvent::Destroyed = e { if w.label() == "main" { w.app_handle().exit(0); } } })
@@ -973,6 +974,7 @@ async fn undo_tags(app: AppHandle, id: String) -> Result<usize, String> {
 }
 
 // ---------- mini reproductor fijo: una cápsula pequeña siempre encima de todo ----------
+#[cfg(desktop)]
 #[tauri::command]
 async fn toggle_mini(app: AppHandle) -> Result<bool, String> {
     // async: en Windows, crear una ventana desde un comando síncrono puede quedarse trabado.
@@ -989,6 +991,7 @@ async fn toggle_mini(app: AppHandle) -> Result<bool, String> {
     let _ = w.set_focus();
     Ok(true)
 }
+#[cfg(desktop)]
 // cambia el tamaño del mini sin que salte de lugar: la esquina más cercana de la pantalla queda fija
 fn mini_resize_anchored(w: &tauri::WebviewWindow, nw: u32, nh: u32) -> Result<(), String> {
     let size = w.outer_size().map_err(|e| e.to_string())?;
@@ -1005,6 +1008,7 @@ fn mini_resize_anchored(w: &tauri::WebviewWindow, nw: u32, nh: u32) -> Result<()
     Ok(())
 }
 // vuelve a poner el mini donde lo dejaste la última vez, solo si ese punto sigue dentro de alguna pantalla
+#[cfg(desktop)]
 #[tauri::command]
 fn mini_move(app: AppHandle, x: i32, y: i32) -> Result<(), String> {
     let w = app.get_webview_window("mini").ok_or("El mini reproductor no está abierto")?;
@@ -1014,6 +1018,7 @@ fn mini_move(app: AppHandle, x: i32, y: i32) -> Result<(), String> {
 }
 // ---------- actualizaciones: Groma pregunta a los releases de GitHub si hay una versión nueva ----------
 // Solo descarga e instala cuando tú lo confirmas. El instalador viene firmado y Groma revisa la firma antes de abrirlo.
+#[cfg(desktop)]
 #[tauri::command]
 async fn update_check(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
     use tauri_plugin_updater::UpdaterExt;
@@ -1023,6 +1028,7 @@ async fn update_check(app: AppHandle) -> Result<Option<serde_json::Value>, Strin
         None => Ok(None),
     }
 }
+#[cfg(desktop)]
 #[tauri::command]
 async fn update_install(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_updater::UpdaterExt;
@@ -1034,6 +1040,7 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
 
 // El mini reproductor crece o se encoge hacia arriba: el borde de abajo queda donde lo dejaste.
 // Solo cambia el alto de su propia ventana; si tú la agrandaste a mano (vista alta), no la toca.
+#[cfg(desktop)]
 #[tauri::command]
 fn mini_height(app: AppHandle, h: f64) -> Result<(), String> {
     let w = app.get_webview_window("mini").ok_or("El mini reproductor no está abierto")?;
@@ -1050,6 +1057,7 @@ fn mini_height(app: AppHandle, h: f64) -> Result<(), String> {
 }
 // Los modos del mini: normal (360 × 104), compacto (300 × 60) y vinilo (112 × 112, abajo a la izquierda de la pantalla).
 // Solo cambia el tamaño y el lugar de su propia ventana.
+#[cfg(desktop)]
 #[tauri::command]
 fn mini_mode(app: AppHandle, mode: String) -> Result<(), String> {
     let w = app.get_webview_window("mini").ok_or("El mini reproductor no está abierto")?;
@@ -1059,6 +1067,7 @@ fn mini_mode(app: AppHandle, mode: String) -> Result<(), String> {
     // cambia de modo sin saltar: se queda en la esquina donde está
     mini_resize_anchored(&w, nw, nh)
 }
+#[cfg(desktop)]
 #[tauri::command]
 fn show_main(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") { let _ = w.unminimize(); let _ = w.show(); let _ = w.set_focus(); }
@@ -1211,7 +1220,7 @@ async fn trash_copies(app: AppHandle, pairs: Vec<CopyPair>) -> Result<String, St
         for p in go {
             // primero la Papelera de reciclaje; esta versión solo recicla y nunca borra del todo.
             // Si la unidad no tiene papelera (una unidad de red), la copia se mueve a la carpeta apartada de esa misma unidad.
-            if trash::delete(&p).is_ok() && !p.exists() { r.recycled += 1; continue; }
+            #[cfg(desktop)] { if trash::delete(&p).is_ok() && !p.exists() { r.recycled += 1; continue; } }
             if !p.exists() { r.failed.push(plain(&p.to_string_lossy())); continue; }
             match apartada_dest(&p) {
                 Some(d) => {
@@ -1245,3 +1254,13 @@ async fn restore_apartadas(app: AppHandle) -> Result<usize, String> {
         Ok(n)
     }).await.map_err(|e| e.to_string())?
 }
+
+// ---------- en Android: lo que solo existe en la computadora responde con calma, sin romper nada ----------
+#[cfg(mobile)] const SOLO_PC: &str = "Esto solo está en Groma para computadora.";
+#[cfg(mobile)] #[tauri::command] async fn toggle_mini() -> Result<bool, String> { Err(SOLO_PC.into()) }
+#[cfg(mobile)] #[tauri::command] fn mini_move(_x: i32, _y: i32) -> Result<(), String> { Err(SOLO_PC.into()) }
+#[cfg(mobile)] #[tauri::command] fn mini_height(_h: f64) -> Result<(), String> { Err(SOLO_PC.into()) }
+#[cfg(mobile)] #[tauri::command] fn mini_mode(_mode: String) -> Result<(), String> { Err(SOLO_PC.into()) }
+#[cfg(mobile)] #[tauri::command] fn show_main() {}
+#[cfg(mobile)] #[tauri::command] async fn update_check() -> Result<Option<serde_json::Value>, String> { Ok(None) }
+#[cfg(mobile)] #[tauri::command] async fn update_install() -> Result<(), String> { Err("En Android, Groma se actualiza instalando el APK nuevo.".into()) }

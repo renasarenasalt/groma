@@ -2277,3 +2277,106 @@ html.light .nttv .tsalt[aria-pressed="true"] { color: #b25a17; }
 html.light .now .nstl p { color: #16161b; text-shadow: none; }
 html.light .now .nmeta, html.light .now .nbottom, html.light .now .nprog { text-shadow: none; }
 html.light .now .nstl p.nest { color: rgba(22,22,30,.55); } html.light .now.estlyr .nstl p.cur { color: rgba(22,22,30,.86); }
+
+/* ---------- Groma en el teléfono (Android): se activa con html.phone ---------- */
+html.phone #caps,html.phone .dragtop,html.phone .side .brand,html.phone #nav2,html.phone .side .foot,html.phone .sbdrop,html.phone #navInd{display:none!important}
+html.phone .side{position:fixed!important;left:0!important;right:0!important;top:auto!important;bottom:0!important;width:100%!important;height:68px!important;padding:0 8px 8px!important;display:flex!important;align-items:center;justify-content:center;z-index:40;background:var(--bg)!important;border:0!important;box-shadow:none!important}
+html.phone .side #nav{position:static!important;display:flex!important;flex-direction:row!important;width:100%!important;height:auto!important;justify-content:space-around;gap:0!important}
+html.phone .side #nav button{display:none!important}
+html.phone .side #nav button[data-v="home"],html.phone .side #nav button[data-v="albums"],html.phone .side #nav button[data-v="artists"],html.phone .side #nav button[data-v="songs"],html.phone .side #nav button[data-v="folders"]{display:flex!important;flex-direction:column;align-items:center;gap:4px;width:64px!important;height:52px!important;background:none!important}
+html.phone .side #nav button .lbl{display:block!important;position:static!important;opacity:1!important;transform:none!important;font-size:11px;font-weight:500;white-space:nowrap;background:none!important;padding:0!important;box-shadow:none!important}
+html.phone .side #nav button svg{width:22px;height:22px}
+html.phone .side #nav button:not(.on){opacity:.55}
+html.phone .main{left:0!important;margin-left:0!important;width:100%!important}
+html.phone .app{grid-template-columns:0 1fr!important}
+html.phone .scroller{padding-top:28px!important;padding-bottom:260px!important}
+html.phone #player{bottom:80px!important;left:12px!important;right:12px!important;width:auto!important}
+html.phone .pk-well{bottom:60px!important}
+html.phone .isle{bottom:190px!important}
+html.phone #finder{top:36px!important;left:auto!important;right:16px!important}
+html.phone .crate .crtools,html.phone .page .tools,html.phone .page .seg{flex-wrap:wrap}
+html.phone body .app aside.side{z-index:60!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;opacity:1!important}
+html.phone.light body .app aside.side{background:#f3f3f5!important}
+html.phone:not(.light) body .app aside.side{background:#141417!important}
+html.phone body .app aside.side{left:16px!important;right:16px!important;bottom:14px!important;width:auto!important;height:62px!important;padding:0 6px!important;border-radius:31px!important;backdrop-filter:blur(22px) saturate(1.4)!important;-webkit-backdrop-filter:blur(22px) saturate(1.4)!important}
+html.phone:not(.light) body .app aside.side{background:linear-gradient(rgba(26,26,32,.52),rgba(12,12,16,.64))!important}
+html.phone.light body .app aside.side{background:linear-gradient(rgba(255,255,255,.62),rgba(240,240,244,.72))!important}
+html.phone #player{bottom:84px!important}
+html.phone .pk-well{bottom:64px!important}
+html.phone .isle{bottom:192px!important}
+html.phone .side #nav button{height:50px!important}
+html.phone body .app #player .ctl #prev,html.phone body .app #player .ctl #next{width:44px!important;height:44px!important}
+html.phone body .app #player .ctl #play{width:56px!important;height:56px!important}
+html.phone body .app #player .ctl{gap:10px!important}
+html.phone #player .art{width:52px!important;height:52px!important}
+html.phone .now .tspd button,html.phone .now .tsalt{min-height:44px!important;padding-left:16px!important;padding-right:16px!important}
+html.phone #player button[aria-label="Más"]{width:44px!important;height:44px!important}
+html.phone .dlg-veil.sheet{align-items:flex-end!important;padding:0!important}
+html.phone .dlg-veil.sheet .dlg{width:100%!important;max-width:none!important;height:auto!important;max-height:82vh!important;border-radius:28px 28px 0 0!important;display:block!important;padding:10px 20px 28px!important;margin:0!important;overflow:auto}
+html.phone .dlg-veil.sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--faint);margin:0 auto 14px;opacity:.6}
+html.phone .dlg-veil.sheet h4{margin:0 0 4px}
+html.phone .dlg-veil.sheet .chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px}
+html.phone .dlg-veil.sheet .opt{padding:14px 0}
+html.phone .dlg-veil.sheet .storebar{height:8px;border-radius:4px;background:var(--bg2);overflow:hidden;margin:10px 0 6px}
+html.phone .dlg-veil.sheet .storebar i{display:block;height:100%;width:41%;background:var(--text);border-radius:4px}
+html.phone .dlg-veil.sheet .dl{display:flex;align-items:center;gap:12px;padding:8px 0}
+html.phone .dlg-veil.sheet .dl .c{width:44px;height:44px;border-radius:8px;background-size:cover;flex:none}
+html.phone .dlg-veil.sheet .dl div{flex:1;min-width:0}
+html.phone .dlg-veil.sheet .dl b{display:block;font-size:14px}
+html.phone .dlg-veil.sheet .dl span{font-size:12px;color:var(--dim)}
+html.phone body .nttv .tbar{display:grid!important;grid-template-columns:repeat(6,1fr)!important;align-items:center!important;justify-items:center!important;row-gap:14px!important;column-gap:8px!important;padding:18px 18px 20px!important;height:auto!important;flex-wrap:nowrap!important}
+html.phone body .nttv .tbar .tsimp{display:contents!important}
+html.phone body .nttv .tbar .tknob{display:none!important}
+html.phone body .nttv .tbar .tts.tprev,html.phone body .nttv .tbar .tts.tnext{width:52px!important;height:52px!important}
+html.phone body .nttv .tbar .tts.tplay{width:72px!important;height:72px!important}
+html.phone body .nttv .tbar .nprog{grid-area:prog!important;width:100%!important;display:flex!important;gap:10px}
+html.phone body .nttv .tbar .nprog .track{flex:1!important;width:auto!important}
+html.phone body .nttv .tbar .tprev{grid-area:prev!important}
+html.phone body .nttv .tbar .tplay{grid-area:play!important}
+html.phone body .nttv .tbar .tnext{grid-area:next!important}
+html.phone body .nttv .tbar .tt-lamp{grid-area:lamp!important}
+html.phone body .nttv .tbar .tspd{grid-area:spd!important}
+html.phone body .nttv .tbar .tsalt{grid-area:sala!important}
+html.phone body .nttv .tbar .tord{grid-area:ord!important}
+html.phone body .nttv .tbar .mvol{grid-area:vol!important}
+html.phone body .nttv .tbar .tspd button,html.phone body .nttv .tbar .tsalt{min-height:44px!important}
+html.phone body .nttv .tbar .tord button{width:44px!important;height:44px!important}
+html.phone body .nttv .tbar .mvol{width:100%!important;max-width:none!important}
+html.phone body .nttv .tbar{grid-template-areas:"prog prog prog prog prog prog" "lamp prev play play next ." "m m m m s s" "ord ord ord vol vol vol"!important}
+html.phone body .nttv .tbar .tspd,html.phone body .nttv .tbar .tsalt{display:none!important}
+html.phone body .nttv .tbar .tmodes[aria-label="Modos del tocadiscos"]{grid-area:m!important;display:flex!important;gap:18px;justify-self:center}
+html.phone body .nttv .tbar .tmodes[aria-label="Orden"]{display:none!important}
+html.phone body .nttv .tbar[class] div.tsalaw{grid-area:s!important;display:flex!important;flex-direction:column;align-items:center;gap:6px}
+html.phone body .nttv .tbar .tmodes .tmw{display:flex!important;flex-direction:column;align-items:center;gap:6px}
+html.phone body .nttv .tbar .tmodes .tmb,html.phone body .nttv .tbar .tsala{width:48px!important;height:48px!important;display:grid!important}
+html.phone body .nttv .tbar .tml,html.phone body .nttv .tbar .tsalal{display:block!important;font-size:12px;color:var(--dim)}
+html.phone body .nttv .tbar .tmsep{display:none!important}
+html.phone body .nttv .tbar .tord{justify-self:start!important}
+html.phone body .nttv .tbar .tsalaw,html.phone body .nttv .tbar .tsalaw *{visibility:visible!important;opacity:1!important}
+html.phone body .nttv .tbar .tsalaw{width:auto!important;height:auto!important;position:static!important;transform:none!important}
+html.phone body .nttv .tbar .tsala{position:relative!important}
+html.phone body .nttv .tbar .m33 + .tml,html.phone body .nttv .tbar .m45 + .tml{visibility:hidden!important}
+html.phone body .nttv .tbar{position:relative!important;padding-top:26px!important;overflow:hidden!important}
+html.phone body .nttv .tbar::after{content:"";position:absolute;top:9px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--faint);opacity:.7}
+html.phone body .now .nttv{display:flex!important;flex-direction:column!important}
+html.phone body .now .nttv .tleft{position:absolute!important;left:12px!important;top:56px!important;width:388px!important;margin:0!important;z-index:1!important}
+html.phone body .now .nttv .tright{position:relative!important;flex:1 1 auto!important;width:auto!important;height:auto!important;min-height:0!important;margin:0 12px 12px!important;padding:16px 16px 26px!important;border-radius:14px!important;background:linear-gradient(rgba(10,10,13,.8) 0,rgba(12,12,15,.9) 300px,var(--bg) 100%)!important;backdrop-filter:blur(3px)!important;display:flex!important;flex-direction:column!important;gap:10px!important;z-index:3!important;overflow:hidden!important}
+html.phone body .now .nttv .tright .ttabs{display:none!important}
+html.phone body .now .nttv .tright .tthd{height:auto!important;flex:none!important}
+html.phone body .now .nttv .tright .tpanes{flex:1!important;height:auto!important;min-height:0!important;overflow:hidden!important}
+html.phone body .now .nttv .tbar{margin:0 12px 16px!important;flex:none!important}
+html.phone body .now .nttv .tright.vpage{background:transparent!important;backdrop-filter:none!important}
+html.phone body .now .nttv .tright.vpage > *{opacity:0!important;visibility:hidden!important;pointer-events:none!important;transition:opacity .3s,visibility 0s .3s!important}
+
+html.phone body .now .nttv .tright::after{content:"";position:absolute;bottom:12px;left:50%;width:6px;height:6px;margin-left:-21px;border-radius:50%;background:var(--d0);box-shadow:12px 0 0 var(--d1),24px 0 0 var(--d2),36px 0 0 var(--d3)}
+html.phone body .now .nttv .tright{--on:#fff;--off:rgba(255,255,255,.3);--d0:var(--off);--d1:var(--off);--d2:var(--on);--d3:var(--off)}
+html.phone body .now .nttv .tright.pg0{--d0:var(--on);--d2:var(--off)}
+html.phone body .now .nttv .tright.pg1{--d1:var(--on);--d2:var(--off)}
+html.phone body .now .nttv .tright.pg3{--d3:var(--on);--d2:var(--off)}
+html.phone.light body .now .nttv .tright{--on:#16161b;--off:rgba(22,22,27,.25)}
+html.phone body .now .nttv .tpanes{transition:transform .26s cubic-bezier(.2,.7,.2,1),opacity .26s}
+html.phone body .now .nttv .tright{transition:background .3s}
+html.phone body .now .nttv .tright > *{transition:opacity .3s}
+html.phone body .now .nttv .tbar{touch-action:pan-x}
+html.phone.light body .now .nttv .tright{background:linear-gradient(rgba(243,243,245,.82) 0,rgba(243,243,245,.92) 300px,var(--bg) 100%)!important}
+html.phone body .now .nttv .tright,html.phone body .now .nttv .tleft,html.phone body #player{-webkit-user-select:none;user-select:none}

@@ -1,0 +1,70 @@
+name: Compilar Groma para Android
+
+# Se ejecuta a mano desde la pestaña Actions. Arma el APK en las máquinas de GitHub,
+# que ya traen el SDK y el NDK de Android, y lo deja para bajar al final de la página de la ejecución.
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - run: npm ci
+
+      - name: Preparar el proyecto de Android
+        env:
+          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: |
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          npx tauri android init --ci
+
+      # la llave que firma el APK se guarda en la caché del repo, así cada APK nuevo se instala encima del anterior
+      - name: Llave para firmar
+        uses: actions/cache@v4
+        with:
+          path: ~/groma-android.jks
+          key: groma-android-key-v1
+
+      - name: Armar el APK
+        run: npx tauri android build --apk --ci
+
+      - name: Firmar el APK
+        run: |
+          KS=~/groma-android.jks
+          if [ ! -f "$KS" ]; then
+            keytool -genkeypair -v -keystore "$KS" -alias groma -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass groma-android -keypass groma-android -dname "CN=Groma, O=Groma"
+          fi
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          IN=$(find src-tauri/gen/android -name "*release-unsigned.apk" | head -1)
+          echo "APK sin firmar: $IN"
+          VERSION=$(node -p "require('./package.json').version")
+          "$BT/zipalign" -f -p 4 "$IN" aligned.apk
+          "$BT/apksigner" sign --ks "$KS" --ks-pass pass:groma-android --key-pass pass:groma-android --ks-key-alias groma --out "Groma_${VERSION}_Android.apk" aligned.apk
+          "$BT/apksigner" verify "Groma_${VERSION}_Android.apk"
+          echo "APK=Groma_${VERSION}_Android.apk" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Groma-Android
+          path: ${{ env.APK }}

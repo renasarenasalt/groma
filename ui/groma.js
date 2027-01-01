@@ -5113,6 +5113,70 @@ const DISCORD = (() => {
   return { act: activity, push: soon, off: () => { S.discord = false; push(true); }, ready: () => !!APP_ID };
 })();
 
+/* ---------- Groma en el teléfono (Android) ---------- */
+// Se activa solo en Android (o con ?phone para probar): barra de opciones flotante, Sonando con la canción
+// encima del tocadiscos, páginas que se cambian con swipe, panel de controles que se aplasta y gestos en la cápsula.
+const PHONE = (() => {
+  const on = /Android/i.test(navigator.userAgent) || /[?&]phone\b/.test(location.search);
+  if (!on) return { on: false };
+  document.documentElement.classList.add('phone');
+  const $q = (s, r = document) => r.querySelector(s);
+  // deslizar: devuelve la dirección cuando el dedo recorrió lo suficiente en un eje
+  function swipe(el, { onX, onY, minX = 48, minY = 56 } = {}) {
+    let x0 = 0, y0 = 0, t0 = 0, id = null;
+    el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); }, { passive: true, capture: true });
+    addEventListener('pointerup', e => { if (e.pointerId !== id) return; id = null; const dx = e.clientX - x0, dy = e.clientY - y0, dt = performance.now() - t0; if (dt > 900) return;
+      if (onX && Math.abs(dx) > minX && Math.abs(dx) > Math.abs(dy) * 1.4) { onX(dx < 0 ? 1 : -1, e); return; }
+      if (onY && Math.abs(dy) > minY && Math.abs(dy) > Math.abs(dx) * 1.4) onY(dy < 0 ? -1 : 1, e); }, { passive: true, capture: true });
+    addEventListener('pointercancel', e => { if (e.pointerId === id) id = null; }, true);
+  }
+  // cápsula: de lado cambia de canción, hacia arriba abre Sonando
+  const player = $('player');
+  if (player) swipe(player, { onX: d => { const b = $(d > 0 ? 'next' : 'prev'); b && b.click(); }, onY: d => { if (d < 0) try { NOW.show(); } catch (e) {} } });
+
+  // Sonando: páginas tocadiscos, Caras, Letra y Lo que sigue
+  let page = 2;
+  function setPage(p, anim = true) {
+    const r = $q('.now .nttv .tright'); if (!r) return;
+    const n = Math.max(0, Math.min(3, p)); const dir = n > page ? 1 : -1; page = n;
+    const apply = () => { r.classList.remove('pg0', 'pg1', 'pg3', 'vpage'); if (n === 0) r.classList.add('pg0', 'vpage'); if (n === 1) r.classList.add('pg1'); if (n === 3) r.classList.add('pg3');
+      if (n > 0) { const b = [...r.querySelectorAll('.ttabs button')][n - 1]; b && b.click(); } };
+    const pa = $q('.tpanes', r);
+    if (!anim || S.reduce || !pa) { apply(); return; }
+    pa.style.transform = `translateX(${-dir * 48}px)`; pa.style.opacity = '0';
+    setTimeout(() => { apply(); pa.style.transition = 'none'; pa.style.transform = `translateX(${dir * 48}px)`; pa.getBoundingClientRect(); pa.style.transition = ''; pa.style.transform = ''; pa.style.opacity = ''; }, 200);
+  }
+  // el panel de controles: la manija de arriba lo aplasta (queda la barra de tiempo y anterior, tocar y siguiente)
+  function wireHud(bar) {
+    if (bar._ph) return; bar._ph = true;
+    const rest = () => [...bar.querySelectorAll('.tspd,.tsalt,.tord,.mvol,.tmodes,.tsalaw')];
+    let H1 = 0, H2 = 0, k = S.hudFlat ? 1 : 0;
+    const measure = () => { bar.style.removeProperty('height'); rest().forEach(e => { e.style.opacity = ''; e.style.transform = ''; }); H1 = bar.getBoundingClientRect().height; const nb = bar.querySelector('.tnext'); H2 = nb ? nb.getBoundingClientRect().bottom - bar.getBoundingClientRect().top + 20 : H1 * .55; };
+    const set = v => { if (H1 < 120 && bar.offsetParent) measure(); if (H1 < 120) return; k = Math.max(0, Math.min(1, v)); bar.style.setProperty('height', (H1 + (H2 - H1) * k) + 'px', 'important'); rest().forEach(e => { e.style.opacity = String(Math.max(0, 1 - k * 1.7)); e.style.transform = `translateY(${k * 12}px) scale(${1 - k * .05})`; e.style.pointerEvents = k > .5 ? 'none' : ''; }); };
+    const to = (v, ms = 300) => { const a = k, t0 = performance.now(); const st = () => { const x = Math.min(1, (performance.now() - t0) / (S.reduce ? 1 : ms)); const e = x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; set(a + (v - a) * e); if (x < 1) requestAnimationFrame(st); else { S.hudFlat = v === 1; saveS(); } }; requestAnimationFrame(st); };
+    const fit = () => requestAnimationFrame(() => { measure(); set(k); });
+    fit(); bar._fit = fit;
+    let y0 = null, k0 = 0;
+    bar.addEventListener('pointerdown', e => { const top = bar.getBoundingClientRect().top; if (e.clientY - top > 30) return; if (!H1) measure(); y0 = e.clientY; k0 = k; bar.setPointerCapture && bar.setPointerCapture(e.pointerId); });
+    bar.addEventListener('pointermove', e => { if (y0 == null) return; set(k0 + (e.clientY - y0) / Math.max(40, H1 - H2)); });
+    const end = e => { if (y0 == null) return; const moved = Math.abs(e.clientY - y0); y0 = null; to(moved < 6 ? (k > .5 ? 0 : 1) : (k > .5 ? 1 : 0)); };
+    bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+    addEventListener('resize', () => { measure(); set(k); });
+  }
+  function wireNow() {
+    const nt = $q('.now .nttv'); if (!nt) return;
+    const r = $q('.tright', nt), l = $q('.tleft', nt), bar = $q('.tbar', nt);
+    if (r && !r._ph) { r._ph = true; swipe(r, { onX: d => setPage(page + d) }); swipe(l, { onX: d => setPage(page + d) });
+      // doble toque: quita o pone la capa para ver el tocadiscos limpio
+      let last = 0; const dbl = e => { const t = performance.now(); if (t - last < 320) { setPage(page === 0 ? 2 : 0); last = 0; } else last = t; };
+      r.addEventListener('pointerup', dbl); l && l.addEventListener('pointerup', dbl);
+      setPage(page, false); }
+    if (bar) { wireHud(bar); const nw = $q('.now'); if (nw && !nw._ph) { nw._ph = true; let was = nw.classList.contains('hide'); new MutationObserver(() => { const hid = nw.classList.contains('hide'); if (was && !hid) setTimeout(() => bar._fit && bar._fit(), 60); was = hid; }).observe(nw, { attributes: true, attributeFilter: ['class'] }); } }
+  }
+  new MutationObserver(() => wireNow()).observe(document.body, { childList: true, subtree: true });
+  return { on: true, setPage };
+})();
+
   // una cortina oscura tapa la ventana hasta saber si toca la bienvenida o tu biblioteca, para que no se vea nada a medias
   function unboot() { const b = document.getElementById('boot'); if (!b) return; requestAnimationFrame(() => { b.style.opacity = '0'; setTimeout(() => b.remove(), 260); }); }
   if (!(window.__TAURI__ && window.__TAURI__.core)) unboot();

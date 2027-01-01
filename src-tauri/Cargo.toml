@@ -7,7 +7,7 @@ edition = "2021"
 
 [lib]
 name = "groma_lib"
-crate-type = ["staticlib", "rlib"]
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -15,8 +15,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
-tauri-plugin-single-instance = "2"
-tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 lofty = "0.22"
@@ -27,8 +25,13 @@ keyring = { version = "3", features = ["windows-native"] }
 base64 = "0.22"
 md5 = "0.7"
 rusty-chromaprint = "0.3"
-trash = "5"
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "flac", "aac", "isomp4", "vorbis", "ogg", "wav", "pcm", "alac"] }
+
+# solo en computadoras: en Android no hay ventanas extra, papelera ni actualizador propio
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+trash = "5"
 
 [profile.release]
 codegen-units = 1
