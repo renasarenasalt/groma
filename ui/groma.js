@@ -632,7 +632,7 @@ const POCKET = (() => {
     const wellEl = document.createElement('div'); wellEl.className = 'pk-well'; wellEl.setAttribute('aria-hidden', 'true'); el.parentNode.insertBefore(wellEl, el);
     let focusSide = 0;
     const fit = () => { const r = el.getBoundingClientRect(); if (!r.width) return; const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, k = typeof S === 'object' && S.gravity != null ? S.gravity / 100 : 1;
-      if (ok && k > .02) { el.style.setProperty('--pk-lens', lens(r.width, r.height, rad, focusSide)); const wl = well(r.width, r.height, rad); wellEl.style.setProperty('--pk-well', wl.f); wellEl.style.setProperty('--pk-R', wl.R + 'px'); el.classList.add('pk-on'); } else el.classList.remove('pk-on');
+      if (ok && k > .02) { el.style.setProperty('--pk-lens', lens(r.width, r.height, rad, focusSide)); const wl = well(r.width, r.height, rad, el.id === 'player' ? { reach: 11, grav: 12 } : null); /* la cápsula jala menos lejos: no estira el texto de arriba */ wellEl.style.setProperty('--pk-well', wl.f); wellEl.style.setProperty('--pk-R', wl.R + 'px'); el.classList.add('pk-on'); } else el.classList.remove('pk-on');
       wellEl.style.left = el.offsetLeft + 'px'; wellEl.style.top = el.offsetTop + 'px'; wellEl.style.width = el.offsetWidth + 'px'; wellEl.style.height = el.offsetHeight + 'px'; wellEl.style.borderRadius = rad + 'px'; };
     let fitT = 0; const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(fit, 140); };
     new ResizeObserver(fitSoon).observe(el); addEventListener('resize', fitSoon); fit();
