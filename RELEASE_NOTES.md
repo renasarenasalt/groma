@@ -4,6 +4,15 @@ Groma es una app de música para la música que ya tienes: lee tus carpetas, rec
 
 Esta es una versión de prueba.
 
+## Lo nuevo en la 0.4.1
+
+- **Discord con lo que escuchas:** tu perfil de Discord dice "Escuchando Groma" con la canción, el artista, el álbum y el año, la portada de tu edición y un vinilo chico que gira. Al pasar el mouse, la portada muestra el álbum y el vinilo la calidad (por ejemplo FLAC 24 bits). La canción y el artista llevan a MusicBrainz, y hay un botón "Groma en GitHub". Viene apagado: se enciende en Ajustes, Privacidad, y solo habla con el Discord abierto en tu computadora.
+- **Sonando en modo claro:** Sonando ya no se queda oscuro con el modo claro, tampoco maximizado. El fondo, la barra de abajo, la letra y los botones siguen la luz del día.
+- **La letra abajo:** el botón Letra de la cápsula muestra u oculta la isla de letra fuera de Sonando, también si la habías guardado en la gota.
+- **Nombres bien escritos:** etiquetas japonesas (y de otros idiomas) que salían con letras raras, como "µ╖▒µ╛ñτºÇΦîï", ahora se leen bien (深澤秀行). Groma lo corrige al leer; tus archivos no cambian.
+- **Groma en inglés, completo:** los textos nuevos del cajón, la barra derecha, la página Groma, Discord y Ajustes ya salen traducidos.
+- **Arreglos:** la última canción de la página Groma ya no queda detrás del reproductor; la funda sin portada toma los colores e iniciales del álbum en vez de quedar negra; el título de Sonando ya no se selecciona con doble clic; los números romanos del cajón siguen la posición cuando faltan números de pista.
+
 ## Lo nuevo en la 0.4
 
 - **El cajón de discos:** Álbumes abre como un cajón. Los discos van de lomo, uno sobre otro, con artista, álbum y año; el lomo toma el color del borde de la portada, o usa el lomo real del disco cuando MusicBrainz lo tiene. Se recorre arrastrando con el mouse (con inercia), con la rueda o con las flechas.
@@ -111,7 +120,6 @@ Esta es una versión de prueba.
 |---|---|---|
 | Windows 10 y 11 (64 bits) | `Groma___VERSION___x64-setup.exe` | La opción recomendada para Windows |
 | Windows 10 y 11 (64 bits) | `Groma___VERSION___x64_en-US.msi` | Si prefieres un instalador MSI |
-| macOS 11 o más nuevo (Intel y Apple Silicon) | `Groma___VERSION___universal.dmg` | Para cualquier Mac reciente |
 | Linux (casi cualquier distribución) | `Groma___VERSION___amd64.AppImage` | Se abre sin instalar |
 | Linux Debian y Ubuntu | `Groma___VERSION___amd64.deb` | Para instalar con apt |
 | Linux Fedora y openSUSE | `Groma-__VERSION__-1.x86_64.rpm` | Para instalar con dnf |
@@ -119,11 +127,10 @@ Esta es una versión de prueba.
 ## Antes de abrirla
 
 - **Windows:** la app todavía no está firmada, así que SmartScreen puede avisar. Toca "Más información" y luego "Ejecutar de todas formas".
-- **macOS:** tampoco está firmada. La primera vez, haz clic derecho en Groma, elige Abrir y confirma.
-- **Mac y Linux:** se arman aquí mismo en GitHub, pero hasta ahora Groma se ha probado sobre todo en Windows.
+- **Mac:** esta versión no trae instalador para Mac; GitHub no tuvo una máquina Mac para armarlo.
+- **Linux:** se arma aquí mismo en GitHub, pero hasta ahora Groma se ha probado sobre todo en Windows.
 
 ## Lo que viene
 
-- Discord con lo que escuchas.
 - Probar Navidrome con más servidores.
 - La versión de Android.
