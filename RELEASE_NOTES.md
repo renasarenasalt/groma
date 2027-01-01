@@ -6,6 +6,9 @@ Esta es una versión de prueba.
 
 ## Lo nuevo en esta versión
 
+- **Miniaturas persistentes corregidas:** Groma convierte correctamente los bytes recuperados del caché y muestra las portadas guardadas al volver a abrir.
+
+
 - **Portadas visibles sin esperar al caché:** Groma muestra la miniatura en cuanto la procesa y la guarda en segundo plano para los próximos inicios.
 
 

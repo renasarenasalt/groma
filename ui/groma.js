@@ -1144,7 +1144,10 @@ async function cachedCover(p, size) {
   if (HAS) {
     try {
       const bytes = await invoke('read_cover_thumbnail', { path: p, size });
-      if (bytes && bytes.length) return new Blob([bytes], { type: 'image/webp' });
+      if (bytes && (bytes.byteLength || bytes.length)) {
+        const binary = bytes instanceof ArrayBuffer || ArrayBuffer.isView(bytes) ? bytes : new Uint8Array(bytes);
+        return new Blob([binary], { type: 'image/webp' });
+      }
     } catch (e) {}
   }
   const thumbnail = await fetchCover(p).then(b => shrink(b, size));
