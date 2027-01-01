@@ -10,6 +10,7 @@
 //! escribe es su propia memoria (`library.json`, en la carpeta de datos de la app) y las
 //! portadas copiadas (en la carpeta de caché de la app). `escribe_solo_en_groma` lo comprueba
 //! antes de cada escritura y se niega si el destino cae dentro de una carpeta de música.
+mod discord;
 
 use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
 use std::fs;
@@ -635,7 +636,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![nd_connect, nd_status, nd_forget, nd_api, nd_media, nd_cover, load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, mini_move, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, restore_apartadas, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file])
+        .invoke_handler(tauri::generate_handler![nd_connect, nd_status, nd_forget, nd_api, nd_media, nd_cover, load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, mini_move, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, restore_apartadas, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file, discord::discord_set])
         // cerrar la ventana principal cierra Groma entera: el mini no se queda abierto sin música
         .on_window_event(|w, e| { if let tauri::WindowEvent::Destroyed = e { if w.label() == "main" { w.app_handle().exit(0); } } })
         .run(tauri::generate_context!())

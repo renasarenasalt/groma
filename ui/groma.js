@@ -1594,9 +1594,11 @@ function uiPlay() {
   document.querySelectorAll('.bars').forEach(b => b.classList.toggle('paused', !P.playing));
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = P.playing ? 'playing' : 'paused';
   NOW.state();
+  if (typeof DISCORD !== 'undefined') DISCORD.push();
 }
 function uiTrack() {
   const t = curT(); if (!t) return;
+  if (typeof DISCORD !== 'undefined') DISCORD.push();
   const al = LIB.albums[t.al];
   if (al.cover) coverURL(al.cover).then(u => u && GRAV.palette(u)).then(c => { if (c && curT() === t) paintIconGlow(c); });
   // el color de fondo sigue a la canción en las páginas que no tienen portada propia, y la tarjeta de Inicio se pone al día
@@ -4016,6 +4018,7 @@ function openSettings(sec) {
     } else if (k === 'priv') {
       body.append(h('h4', null, 'Privacidad'), h('p', { class: 'sub', style: { marginBottom: '6px' } }, 'Groma no tiene cuentas ni sube tu música. Lo que recuerda se queda en esta computadora.'));
       body.append(opt('Datos de internet', S.web === false ? 'Apagados. Groma no se conecta a ningún sitio.' : 'Encendidos. Eliges qué se busca y dónde en Datos de internet.', pill('Elegir', null, () => show('web'))));
+      body.append(opt('Mostrar en Discord lo que escuchas', DISCORD.ready() ? 'Tu perfil de Discord dice "Escuchando Groma" con la canción, el artista y la portada. Solo habla con el Discord abierto en esta computadora.' : 'Casi listo: falta conectar la app Groma de Discord.', sw(!!S.discord && DISCORD.ready(), v => { if (!DISCORD.ready()) { toast('Todavía falta conectar la app de Discord.'); return; } S.discord = v; saveS(); DISCORD.push(); }, 'Mostrar en Discord lo que escuchas')));
       body.append(opt('Olvidar los datos de internet', 'Borra las fotos, biografías y letras guardadas. Se vuelven a buscar cuando hagan falta.', pill('Olvidar', null, () => { WEB.forget(); toast('Listo, los olvidé.'); })));
       body.append(opt('Borrar lo que Groma recuerda', 'Olvida las veces escuchadas y lo último que sonó. Tus playlists y tus archivos se quedan.', pill('Borrar historial', null, () => confirmBox('¿Borrar el historial?', 'Se borran las veces escuchadas y lo último que sonó.', 'Borrar', () => { PC = {}; HIST = []; savePC(); toast('Borré el historial.'); render(false, true); }))));
     } else {
@@ -5016,6 +5019,54 @@ const METAL = (() => {
   }
   document.addEventListener('visibilitychange', () => document.documentElement.classList.toggle('hidden-win', document.hidden));
   return { make };
+})();
+
+/* ---------- Discord: lo que suena, en tu perfil (apagado hasta que lo enciendas en Ajustes, Privacidad) ----------
+   Habla solo con el Discord abierto en esta computadora. Imágenes: la portada pública de tu edición (Cover Art Archive)
+   o el ícono de Groma, y un vinilo chico que gira. Texto: canción, artista, álbum y año. */
+const DISCORD = (() => {
+  const APP_ID = '1588603789752012803'; // la Application ID de la app "Groma" en el portal de desarrolladores de Discord (no es secreta)
+  const RAW = 'https://raw.githubusercontent.com/renasarenasalt/groma/main/docs/discord/';
+  const mb = (kind, q) => `https://musicbrainz.org/search?query=${encodeURIComponent(q)}&type=${kind}&method=indexed`;
+  const cut = (s, n = 120) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s.length < 2 ? (s + '  ').slice(0, 2) : s; };
+  const on = () => !!(S.discord && APP_ID && HAS);
+  let last = '', timer = 0;
+  function quality(t) {
+    const ext = (String(t.fname || t.path || '').split('.').pop() || '').toUpperCase().slice(0, 5);
+    return [ext, t.bits ? `${t.bits} bits` : null, t.sr && t.sr !== 44100 ? `${(t.sr / 1000).toFixed(t.sr % 1000 ? 1 : 0)} kHz` : null].filter(Boolean).join(' ');
+  }
+  function activity() {
+    const t = curT(); if (!t) return null;
+    const al = LIB.albums[t.al], v = WEB.peekVinyl(al), w = WEB.peekAlbum(al) || {};
+    const vc = typeof vinylCover === 'function' ? vinylCover(v) : null;
+    const cover = vc && /^https:/.test(vc) ? vc : w.mbid ? `https://coverartarchive.org/release-group/${w.mbid}/front-500` : RAW + 'groma.png';
+    const k = al.tracks.indexOf(t.i);
+    const a = {
+      type: 2, status_display_type: 2, // "Escuchando", y en la lista de miembros sale la canción
+      details: cut(t.t), state: cut(t.a || al.a),
+      details_url: mb('recording', `${t.t} ${t.a || ''}`), state_url: mb('artist', t.a || al.a),
+      assets: { large_image: cover, large_text: cut([al.t, al.y].filter(Boolean).join(', ') + (v && v.rel ? ' · vinilo' : '')),
+        small_image: RAW + 'vinilo.gif', small_text: cut(quality(t) || 'Groma') },
+      buttons: [{ label: 'Groma en GitHub', url: 'https://github.com/renasarenasalt/groma' }]
+    };
+    if (w.mbid) a.assets.large_url = `https://musicbrainz.org/release-group/${w.mbid}`;
+    if (k >= 0 && al.tracks.length > 1) a.party = { id: 'groma-' + t.al, size: [k + 1, al.tracks.length] };
+    const d = deck;
+    if (P.playing && d && isFinite(d.duration) && d.duration > 0) { const now = Date.now(), start = now - d.currentTime * 1000 / (d.playbackRate || 1); a.timestamps = { start: Math.round(start), end: Math.round(start + d.duration * 1000 / (d.playbackRate || 1)) }; }
+    else if (!P.playing) a.state = cut('En pausa · ' + (t.a || al.a));
+    return a;
+  }
+  function push(force) {
+    if (!on()) { if (last) { last = ''; invoke('discord_set', { clientId: APP_ID || '0', activity: null }).catch(() => {}); } return; }
+    const a = activity(), key = JSON.stringify(a && { ...a, timestamps: a.timestamps && Math.round(a.timestamps.start / 3000) });
+    if (!force && key === last) return; last = key;
+    invoke('discord_set', { clientId: APP_ID, activity: a }).catch(() => {});
+  }
+  decks.forEach(d => ['seeked', 'ratechange'].forEach(e => d.addEventListener(e, () => soon())));
+  // cada 20 s vuelve a mandar lo mismo: si abres Discord después de Groma, aparece solo
+  setInterval(() => { if (on()) push(true); }, 20000);
+  function soon() { clearTimeout(timer); timer = setTimeout(() => push(false), 400); }
+  return { act: activity, push: soon, off: () => { S.discord = false; push(true); }, ready: () => !!APP_ID };
 })();
 
   // una cortina oscura tapa la ventana hasta saber si toca la bienvenida o tu biblioteca, para que no se vea nada a medias
