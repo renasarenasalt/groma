@@ -17,7 +17,6 @@
     "core:window:allow-set-size",
     "core:window:allow-set-theme",
     "dialog:allow-open",
-    "dialog:allow-save",
-    "updater:default"
+    "dialog:allow-save"
   ]
 }
