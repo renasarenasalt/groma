@@ -40,6 +40,7 @@ jobs:
           export NDK_HOME="$NDK"
           echo "NDK_HOME=$NDK" >> "$GITHUB_ENV"
           npx tauri android init --ci
+          python3 src-tauri/android/preparar.py src-tauri/gen/android
 
       # la llave que firma el APK se guarda en la caché del repo, así cada APK nuevo se instala encima del anterior
       - name: Llave para firmar

@@ -12,6 +12,40 @@
 //! antes de cada escritura y se niega si el destino cae dentro de una carpeta de música.
 mod discord;
 
+// En Android no hay llavero del sistema al que llegar desde aquí: las claves (Discogs, Navidrome, AcoustID)
+// se guardan en la carpeta privada de la app, que solo Groma puede leer. Mismo uso que keyring::Entry.
+#[cfg(mobile)]
+mod keyring {
+    use std::{fs, path::PathBuf, sync::OnceLock};
+    pub static DIR: OnceLock<PathBuf> = OnceLock::new();
+    #[derive(Debug)]
+    pub enum Error { NoEntry, Io(String) }
+    impl std::fmt::Display for Error {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { match self { Error::NoEntry => write!(f, "no hay clave guardada"), Error::Io(e) => write!(f, "{}", e) } }
+    }
+    pub struct Entry { file: PathBuf }
+    impl Entry {
+        pub fn new(_service: &str, name: &str) -> Result<Entry, Error> {
+            let d = DIR.get().ok_or_else(|| Error::Io("la carpeta de Groma todavía no está lista".into()))?;
+            fs::create_dir_all(d).map_err(|e| Error::Io(e.to_string()))?;
+            Ok(Entry { file: d.join(format!("{}.clave", name)) })
+        }
+        pub fn get_password(&self) -> Result<String, Error> { fs::read_to_string(&self.file).map_err(|_| Error::NoEntry) }
+        pub fn set_password(&self, p: &str) -> Result<(), Error> { fs::write(&self.file, p).map_err(|e| Error::Io(e.to_string())) }
+        pub fn delete_credential(&self) -> Result<(), Error> { fs::remove_file(&self.file).map_err(|_| Error::NoEntry) }
+    }
+}
+
+/// Las carpetas de música del teléfono que existen (Música y Descargas). En la computadora no hay ninguna: ahí eliges tú.
+#[tauri::command]
+fn phone_music_dirs() -> Vec<String> {
+    #[cfg(mobile)] {
+        ["/storage/emulated/0/Music", "/storage/emulated/0/Download"].iter()
+            .filter(|d| Path::new(d).is_dir()).map(|d| d.to_string()).collect()
+    }
+    #[cfg(desktop)] { Vec::new() }
+}
+
 use std::collections::{hash_map::DefaultHasher, HashMap, HashSet};
 use std::fs;
 use std::hash::{Hash, Hasher};
@@ -637,7 +671,11 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_updater::Builder::new().build());
     b.plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![nd_connect, nd_status, nd_forget, nd_api, nd_media, nd_cover, load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, mini_move, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, restore_apartadas, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file, discord::discord_set])
+        .setup(|_app| {
+            #[cfg(mobile)] { if let Ok(d) = _app.path().app_data_dir() { let _ = keyring::DIR.set(d.join("claves")); } }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![phone_music_dirs, nd_connect, nd_status, nd_forget, nd_api, nd_media, nd_cover, load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, mini_move, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, restore_apartadas, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file, discord::discord_set])
         // cerrar la ventana principal cierra Groma entera: el mini no se queda abierto sin música
         .on_window_event(|w, e| { if let tauri::WindowEvent::Destroyed = e { if w.label() == "main" { w.app_handle().exit(0); } } })
         .run(tauri::generate_context!())

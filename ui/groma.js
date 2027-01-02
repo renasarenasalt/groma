@@ -5968,10 +5968,10 @@ const NATIVE = HAS ? (() => {
         (SRC || []).forEach(s => { s.n = lib.tracks.filter(t => t.path.startsWith(s.path)).length; }); saveSrc();
         apply(lib);
         chip.classList.add('hide');
-        if (!OB.active && loud !== false) { if (lib.read_now) toast(`Listo: ${plural(lib.tracks.length, 'canción', 'canciones')}. Leí ${num(lib.read_now)} nuevas o cambiadas.`); else if (loud) toast(`Tu biblioteca está al día: ${plural(lib.tracks.length, 'canción', 'canciones')}.`); }
-        if (!lib.tracks.length && rs.length) toast('No encontré canciones en esas carpetas.');
+        if (!OB.active && loud !== false && loud !== 'silent') { if (lib.read_now) toast(`Listo: ${plural(lib.tracks.length, 'canción', 'canciones')}. Leí ${num(lib.read_now)} nuevas o cambiadas.`); else if (loud) toast(`Tu biblioteca está al día: ${plural(lib.tracks.length, 'canción', 'canciones')}.`); }
+        if (!lib.tracks.length && rs.length && loud !== 'silent') toast('No encontré canciones en esas carpetas.');
         return lib;
-      } catch (e) { console.error('Groma: lectura', e); chip.classList.add('hide'); toast('No pude leer esa carpeta. Revisa que exista y que Groma tenga permiso.'); return null; }
+      } catch (e) { console.error('Groma: lectura', e); chip.classList.add('hide'); if (loud !== 'silent') toast('No pude leer esa carpeta. Revisa que exista y que Groma tenga permiso.'); return null; }
       finally { scanning = null; }
     })();
     return scanning;
@@ -5994,6 +5994,18 @@ const NATIVE = HAS ? (() => {
   try { const lib = await invoke('load_library'); if (lib && lib.tracks && lib.tracks.length) { NATIVE.apply(lib); had = true; } } catch (e) { console.error('Groma: memoria', e); }
   if (!had) { buildLibrary({ tracks: [], roots: [] }); render(false); }
   if (S.web !== false) WEB.discogs.check();
+  // en el teléfono: Música y Descargas entran solas; Android pregunta una vez si Groma puede leerlas
+  const ANDROID = /Android/i.test(navigator.userAgent);
+  if (ANDROID && !SRC.some(s => s.phone)) {
+    try { const ds = await invoke('phone_music_dirs'); ds.forEach(d => { if (!SRC.some(s => s.path === d)) SRC.push({ id: Date.now() + Math.random(), type: 'folder', name: baseName(d) === 'Download' ? 'Descargas' : 'Música', path: d, n: null, on: true, phone: true }); }); if (ds.length) saveSrc(); } catch (e) { console.error('Groma: carpetas del teléfono', e); }
+  }
+  // después de que das el permiso (o vuelves a Groma), se lee otra vez si todavía no hay canciones
+  if (ANDROID) {
+    const again = () => { if (NATIVE.roots().length && !(LIB.tracks && LIB.tracks.length)) NATIVE.rescan('silent'); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
+    window.addEventListener('focus', again);
+    [4, 10, 20, 40, 70].forEach(sec => setTimeout(again, sec * 1000));
+  }
   if (NATIVE.roots().length) { const r = NATIVE.rescan(false); if (!had) OB.wait(r.then(() => {})); }
   else if (!had) OB.start();
   unboot();
