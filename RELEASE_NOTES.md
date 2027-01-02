@@ -4,6 +4,10 @@ Groma es una app de música para la música que ya tienes: lee tus carpetas, rec
 
 Esta es una versión de prueba.
 
+## Lo nuevo en la 0.4.6
+
+- **Al cerrar Groma,** su cápsula en Cardomen se va enseguida.
+
 ## Lo nuevo en la 0.4.5
 
 - **Tu música en Cardomen:** mientras Groma suena, su cápsula de cristal flota sobre el canvas de Cardomen, con el vinilo, la canción y los botones para pausar, seguir, pasar a la siguiente o volver a la anterior.
