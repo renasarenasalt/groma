@@ -683,7 +683,7 @@ pub fn run() {
             #[cfg(mobile)] { if let Ok(d) = _app.path().app_data_dir() { let _ = keyring::DIR.set(d.join("claves")); } }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![phone_music_dirs, nd_connect, nd_status, nd_forget, nd_api, nd_media, nd_cover, load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, mini_move, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, restore_apartadas, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file, give_picture, give_song, discord::discord_set])
+        .invoke_handler(tauri::generate_handler![phone_music_dirs, nd_connect, nd_status, nd_forget, nd_api, nd_media, nd_cover, load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, mini_move, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, restore_apartadas, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file, give_picture, give_song, glass_now, discord::discord_set])
         // cerrar la ventana principal cierra Groma entera: el mini no se queda abierto sin música
         .on_window_event(|w, e| { if let tauri::WindowEvent::Destroyed = e { if w.label() == "main" { w.app_handle().exit(0); } } })
         .run(tauri::generate_context!())
@@ -1340,6 +1340,16 @@ fn glass_drop(dir: &Path, name: &str, bytes: &[u8], title: &str) -> Result<(), S
     let meta = serde_json::json!({ "from": "groma", "title": title, "link": "" });
     fs::write(dir.join(format!("{safe}.json")), meta.to_string()).map_err(|e| e.to_string())?;
     fs::rename(&part, &target).map_err(|e| e.to_string())
+}
+/// EN5: lo que suena, para que Seetun pueda ofrecer fondos de eso. Solo los nombres, en este equipo.
+#[tauri::command]
+fn glass_now(app: AppHandle, title: String, artist: String, album: String) -> Result<(), String> {
+    let dir = app.path().data_dir().map_err(|e| e.to_string())?.join("Glass Pocket");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let at = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let cut = |s: String| s.chars().take(120).collect::<String>();
+    let now = serde_json::json!({ "title": cut(title), "artist": cut(artist), "album": cut(album), "at": at });
+    fs::write(dir.join("now-playing.json"), now.to_string()).map_err(|e| e.to_string())
 }
 /// X3: la portada que le llega desde la ventana, tal cual, a la bandeja de otra app.
 #[tauri::command]

@@ -1587,6 +1587,8 @@ function jump(pos) { if (pos < 0 || pos >= P.items.length) return; P.pos = pos; 
 
 function loadTrack(play) {
   const t = curT(); if (!t) return;
+  // EN5: Seetun can offer wallpapers of what is playing; Groma only says the names, on this computer.
+  if (HAS && !/Android/i.test(navigator.userAgent)) invoke('glass_now', { title: t.t || '', artist: t.a || '', album: (LIB.albums[t.al] || {}).t || '' }).catch(() => {});
   const o = other();
   if (fading && fading.from === deck) { deck = o; if (o.dataset.src !== t.url) { o.src = t.url; o.dataset.src = t.url; } o.currentTime = 0; }
   else {
