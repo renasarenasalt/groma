@@ -3865,9 +3865,9 @@ function ctxSong(e, i, k, o) {
 }
 
 /* ---------- arrastrar canciones y álbumes a una playlist o a la cola ---------- */
-let dragIdx = null;
+let dragIdx = null, dragEl = null;
 function dragSrc(el, get, label) {
-  el.addEventListener('dragstart', e => { dragIdx = get(); e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', label); const g = h('div', { class: 'dragghost', style: { left: '-999px', top: '-999px' } }, dragIdx.length > 1 ? `${label} · ${plural(dragIdx.length, 'canción', 'canciones')}` : label); document.body.append(g); e.dataTransfer.setDragImage(g, 16, 16); setTimeout(() => g.remove(), 0); });
+  el.addEventListener('dragstart', e => { dragIdx = get(); dragEl = el; e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', label); const g = h('div', { class: 'dragghost', style: { left: '-999px', top: '-999px' } }, dragIdx.length > 1 ? `${label} · ${plural(dragIdx.length, 'canción', 'canciones')}` : label); document.body.append(g); e.dataTransfer.setDragImage(g, 16, 16); setTimeout(() => g.remove(), 0); });
   el.addEventListener('dragend', () => { dragIdx = null; });
 }
 function dropTarget(el, onDrop) {
@@ -3981,7 +3981,23 @@ function qItem(i, pos) {
   }
   return r;
 }
+// Soltar un álbum o una canción en A continuación: un agujero negro se la traga hacia la cola.
+$('rq').addEventListener('drop', e => { if (dragIdx) intoQueue(e.clientX, e.clientY, dragEl); }, true);
 dropTarget($('rq'), idxs => addQueue(idxs));
+function intoQueue(x, y, from) {
+  if (document.documentElement.classList.contains('reduce')) return;
+  const img = from && from.querySelector('img'), side = 56;
+  const ghost = h('div', { style: { position: 'fixed', left: `${x - side / 2}px`, top: `${y - side / 2}px`, width: `${side}px`, height: `${side}px`, borderRadius: '8px', zIndex: 9998, pointerEvents: 'none', background: img && img.src ? `center/cover url("${img.src}")` : 'var(--glass-fill, #ffffff22)' } });
+  const hole = h('i', { style: { position: 'fixed', left: `${x}px`, top: `${y}px`, width: '26px', height: '26px', margin: '-13px', borderRadius: '50%', background: '#000', zIndex: 9999, pointerEvents: 'none', boxShadow: '0 0 0 1px rgba(255,255,255,.14)' } });
+  document.body.append(ghost, hole);
+  const w = GRAV.warp ? GRAV.warp(x, y, 160, 22, 420) : null;
+  hole.animate([{ scale: 0 }, { scale: 1 }], { duration: 360, easing: 'cubic-bezier(.55,0,.8,.3)', fill: 'forwards' });
+  GRAV.pinch(ghost, () => {
+    ghost.remove();
+    if (w && w.release) w.release();
+    hole.animate([{ scale: 1, opacity: 1 }, { scale: 0, opacity: 0 }], { duration: 360, easing: 'cubic-bezier(.55,0,.8,.3)', fill: 'forwards' }).onfinish = () => hole.remove();
+  });
+}
 
 /* ---------- teclado y botones del mouse ---------- */
 document.addEventListener('keydown', e => {
@@ -4007,7 +4023,22 @@ window.addEventListener('mousedown', e => { if (e.button === 3 || e.button === 4
 (() => {
   const win = HAS && TAURI.window && TAURI.window.getCurrentWindow ? TAURI.window.getCurrentWindow() : null;
   if (!win) { $('caps').classList.add('hide'); return; }
-  $('wMin').onclick = () => win.minimize(); $('wMax').onclick = () => win.toggleMaximize(); $('wClose').onclick = () => { saveState(); win.close(); };
+  $('wMin').onclick = () => win.minimize(); $('wMax').onclick = () => win.toggleMaximize(); $('wClose').onclick = () => {
+    saveState();
+    // Al cerrar, un agujero negro sobre la × se traga la ventana; sin animaciones se cierra al instante.
+    const b = $('wClose').getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2, body = document.body;
+    if (document.documentElement.classList.contains('reduce') || !body.animate) return win.close();
+    const hole = document.createElement('i');
+    hole.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:30px;height:30px;margin:-15px;border-radius:50%;background:#000;z-index:99999;pointer-events:none;box-shadow:0 0 0 1px rgba(255,255,255,.14);scale:0`;
+    document.documentElement.append(hole);
+    hole.animate([{ scale: 0 }, { scale: 1 }], { duration: 300, easing: 'cubic-bezier(.55,0,.8,.3)', fill: 'forwards' });
+    body.style.transformOrigin = `${x}px ${y}px`;
+    body.animate([{ transform: 'none', filter: 'none', opacity: 1 }, { transform: 'scale(.55) rotate(6deg)', filter: 'blur(1px)', opacity: 1, offset: .5 }, { transform: 'scale(.02) rotate(30deg)', filter: 'blur(4px) brightness(.2)', opacity: 0 }], { duration: 640, easing: 'cubic-bezier(.55,0,.8,.3)', fill: 'forwards' }).onfinish = () => {
+      win.close();
+      // Si la ventana se queda (por ejemplo, porque está guardando etiquetas y pregunta), vuelve como estaba.
+      setTimeout(() => { body.getAnimations().forEach(a => a.cancel()); body.style.transformOrigin = ''; hole.remove(); }, 900);
+    };
+  };
   // si se están guardando etiquetas, cerrar podría cortar un archivo a medias: primero se pregunta
   let force = false;
   if (win.onCloseRequested) win.onCloseRequested(e => { if (force || !(typeof fixList === 'function' && fixList.job)) return; e.preventDefault();
