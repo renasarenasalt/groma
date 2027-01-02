@@ -4116,7 +4116,7 @@ new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nod
 document.querySelectorAll('select').forEach(gsel);
 
 /* ---------- Ajustes: una ventana aparte con sus secciones; todo se guarda al momento ---------- */
-const VERSION = { v: '0.4.4' };
+const VERSION = { v: '0.4.5' };
 if (HAS && TAURI.app && TAURI.app.getVersion) TAURI.app.getVersion().then(v => VERSION.v = v).catch(() => {});
 Object.entries({ theme: 'Oscuro', lang: 'Español', turntable: true, autoUpdate: true, isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
 // Familia Groma, Cardomen y Seetun: todo en español. Una sola vez vuelve al español; después puedes elegir inglés otra vez en Ajustes.
@@ -5693,6 +5693,15 @@ const PHONE = (() => {
 
   /* ---------- Novedades: la primera vez que abres una versión nueva ---------- */
   const NOTES = {
+    '0.4.5': {
+      title: 'Groma 0.4.5: junto a tus otras apps',
+      items: [
+        ['list', 'Tu música en Cardomen', 'Mientras Groma suena, su cápsula flota sobre el canvas de Cardomen y desde ahí pausas o cambias de canción.'],
+        ['list', 'Portadas y canciones', 'Clic derecho en un álbum o una canción: Poner la portada o la canción en Cardomen.'],
+        ['list', 'Seetun escucha', 'Seetun puede ofrecerte fondos de lo que está sonando. Solo se cuentan los nombres, en este equipo.'],
+        ['list', 'Avisos', 'Los avisos salen de uno en uno en una cápsula de cristal arriba, con su cuenta si se repiten.']
+      ]
+    },
     '0.4.4': {
       title: 'Groma 0.4.4: Groma se mueve',
       items: [

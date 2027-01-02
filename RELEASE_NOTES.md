@@ -4,6 +4,15 @@ Groma es una app de música para la música que ya tienes: lee tus carpetas, rec
 
 Esta es una versión de prueba.
 
+## Lo nuevo en la 0.4.5
+
+- **Tu música en Cardomen:** mientras Groma suena, su cápsula de cristal flota sobre el canvas de Cardomen, con el vinilo, la canción y los botones para pausar, seguir, pasar a la siguiente o volver a la anterior.
+- **Portadas y canciones a Cardomen:** clic derecho en un álbum o una canción: Poner la portada en Cardomen o Poner la canción en Cardomen.
+- **Seetun escucha:** Groma cuenta en este equipo qué suena, y Seetun te ofrece fondos de eso. Solo se cuentan los nombres, nada sale del equipo.
+- **Avisos en una cápsula:** los avisos salen de uno en uno en una cápsula de cristal arriba; si se repiten, muestran su cuenta.
+- **Barra izquierda:** el Aero de Windows es un 30% menos negro.
+- Para que todo esto funcione, usa también la versión nueva de Cardomen y Seetun 1.0.4.
+
 ## Lo nuevo en la 0.4.4
 
 - **Groma se mueve:** cada acción tiene su movimiento, con tres fuerzas: imán para lo que eliges, agujero negro para lo que se va y el cristal de Glass Pocket para lo que flota encima. Todo se pega donde queda, sin rebote, y se apaga con Reducir movimiento.
