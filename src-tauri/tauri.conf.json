@@ -21,8 +21,9 @@
         "transparent": true,
         "windowEffects": {
           "effects": [
-            "micaDark"
-          ]
+            "acrylic"
+          ],
+          "color": [4, 4, 5, 60]
         },
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --enable-gpu-rasterization --ignore-gpu-blocklist --enable-zero-copy"
       }

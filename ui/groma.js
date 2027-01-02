@@ -4065,6 +4065,8 @@ document.querySelectorAll('select').forEach(gsel);
 const VERSION = { v: '0.4.3' };
 if (HAS && TAURI.app && TAURI.app.getVersion) TAURI.app.getVersion().then(v => VERSION.v = v).catch(() => {});
 Object.entries({ theme: 'Oscuro', lang: 'Español', turntable: true, autoUpdate: true, isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
+// Familia Groma, Cardomen y Seetun: todo en español. Una sola vez vuelve al español; después puedes elegir inglés otra vez en Ajustes.
+if (!S.familyEs) { S.lang = 'Español'; S.familyEs = true; saveS(); }
 function applyLook() {
   const de = document.documentElement;
   de.classList.toggle('lite', !!S.lite); de.classList.toggle('reduce', !!S.reduce); de.classList.toggle('contrast', !!S.contrast); de.classList.toggle('big', !!S.bigUi); de.classList.toggle('noflash', !!S.flash); de.classList.toggle('mono-ui', !S.albumColors); de.classList.toggle('caps-big', !!S.captions);
