@@ -4031,7 +4031,7 @@ new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nod
 document.querySelectorAll('select').forEach(gsel);
 
 /* ---------- Ajustes: una ventana aparte con sus secciones; todo se guarda al momento ---------- */
-const VERSION = { v: '0.4.2' };
+const VERSION = { v: '0.4.3' };
 if (HAS && TAURI.app && TAURI.app.getVersion) TAURI.app.getVersion().then(v => VERSION.v = v).catch(() => {});
 Object.entries({ theme: 'Oscuro', lang: 'Español', turntable: true, autoUpdate: true, isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
 function applyLook() {
@@ -5606,6 +5606,15 @@ const PHONE = (() => {
 
   /* ---------- Novedades: la primera vez que abres una versión nueva ---------- */
   const NOTES = {
+    '0.4.3': {
+      title: 'Groma 0.4.3: más rápida y más fluida',
+      items: [
+        ['list', 'Sin congelarse', 'Mientras Groma lee tu música, portadas o letras, la ventana sigue respondiendo.'],
+        ['list', 'Abre más rápido', 'El cristal se guarda entre aperturas, y la búsqueda, el orden y los cambios de canción ya no se traban.'],
+        ['list', 'Tu NAS, más rápido', 'Revisar tus carpetas en red tarda menos, y la descarga de una actualización muestra su avance.'],
+        ['list', 'Detalles', 'Nombres como Dvořák salen enteros, las burbujas de metal se ven lisas y los campos de Ajustes respiran mejor.']
+      ]
+    },
     '0.4.2': {
       title: 'Groma 0.4.2: primera prueba en Android',
       items: [

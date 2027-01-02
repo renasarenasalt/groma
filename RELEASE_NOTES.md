@@ -4,6 +4,20 @@ Groma es una app de música para la música que ya tienes: lee tus carpetas, rec
 
 Esta es una versión de prueba.
 
+## Lo nuevo en la 0.4.3
+
+- **La ventana ya no se congela:** mientras Groma lee tu biblioteca, las portadas, las letras o las etiquetas, la ventana sigue respondiendo.
+- **Abre más rápido:** el cristal de la cápsula y de los botones se guarda entre aperturas y se arma aparte, así que desde la segunda vez Groma abre sin trabarse.
+- **Más fluida:** la búsqueda ya no se traba al escribir, las listas se ordenan al instante y pasar canciones en Sonando va suave. Inicio, Tu mix y el cajón de Álbumes dibujan menos al hacer scroll, y las portadas se abren sin frenar la ventana.
+- **Menos gasto en reposo:** cuando nada se mueve, Groma deja de redibujar la ventana. En el teléfono ahorra batería.
+- **Tu NAS, más rápido:** al revisar tus carpetas, Groma ya no le pregunta al NAS por cada canción y recorre varias carpetas a la vez.
+- **Actualizar con avance:** la descarga de una versión nueva muestra el porcentaje, y al volver a abrirse la canción sigue donde iba.
+- **Discord más estable:** si Discord no contesta, Groma lo vuelve a intentar sin quedarse esperando.
+- **Más segura:** la ventana no deja correr código metido en textos que llegan de internet, como las biografías.
+- **Letras con acentos de otros idiomas:** nombres como Dvořák o Łódź salen enteros, con la misma letra en todos los grosores.
+- **Detalles:** las burbujas de metal de Inicio se ven lisas, sin trama; en Ajustes, los campos de Carpeta de red y Navidrome van debajo de su explicación; los "Ver todo" se abren también con el teclado.
+- **Android más liviano:** el APK es solo para teléfonos de 64 bits, casi todos los de los últimos 8 años, y pesa mucho menos.
+
 ## Lo nuevo en la 0.4.2
 
 - **Groma en Android, primera prueba:** el mismo Groma en tu teléfono, con un diseño hecho para el teléfono. La barra de opciones flota abajo con el cristal de la cápsula. En Sonando, la canción, la Letra, Lo que sigue y las Caras van encima del tocadiscos y se cambian deslizando, con puntitos abajo; tocando dos veces se ve el tocadiscos limpio. La manija del panel lo aplasta y deja solo la barra de tiempo con anterior, tocar y siguiente. En la cápsula, deslizar de lado cambia de canción y hacia arriba abre Sonando.
@@ -131,14 +145,14 @@ Esta es una versión de prueba.
 | Linux (casi cualquier distribución) | `Groma___VERSION___amd64.AppImage` | Se abre sin instalar |
 | Linux Debian y Ubuntu | `Groma___VERSION___amd64.deb` | Para instalar con apt |
 | Linux Fedora y openSUSE | `Groma-__VERSION__-1.x86_64.rpm` | Para instalar con dnf |
-| Android 7 o más nuevo | `Groma___VERSION___Android.apk` | Primera prueba en el teléfono |
+| Android 7 o más nuevo, 64 bits | `Groma___VERSION___Android.apk` | Prueba en el teléfono |
 
 ## Antes de abrirla
 
 - **Windows:** la app todavía no está firmada, así que SmartScreen puede avisar. Toca "Más información" y luego "Ejecutar de todas formas".
 - **Mac:** esta versión no trae instalador para Mac; GitHub no tuvo una máquina Mac para armarlo.
 - **Linux:** se arma aquí mismo en GitHub, pero hasta ahora Groma se ha probado sobre todo en Windows.
-- **Android:** es la primera prueba y todavía no se ha probado en un teléfono real. Al abrir el APK, Android pide permitir instalar apps de esa fuente. No viene de Google Play, y el APK nuevo se instala encima del anterior. Widget y Android Auto llegan después.
+- **Android:** es una versión de prueba y funciona en teléfonos de 64 bits. Al abrir el APK, Android pide permitir instalar apps de esa fuente. No viene de Google Play, y el APK nuevo se instala encima del anterior. Widget y Android Auto llegan después.
 
 ## Lo que viene
 
