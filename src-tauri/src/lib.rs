@@ -1359,6 +1359,11 @@ fn glass_control(app: AppHandle) -> Option<String> {
     let _ = fs::remove_file(&file);
     let asked: serde_json::Value = serde_json::from_str(&text).ok()?;
     let what = asked.get("do")?.as_str()?;
+    // G5: a song of your library that Cardomen asks to hear, by its title.
+    if what == "play" {
+        let title: String = asked.get("title")?.as_str()?.chars().take(200).collect();
+        return Some(format!("play:{title}"));
+    }
     ["toggle", "next", "prev"].contains(&what).then(|| what.to_string())
 }
 /// X3: la portada que le llega desde la ventana, tal cual, a la bandeja de otra app.

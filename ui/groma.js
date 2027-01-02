@@ -1606,7 +1606,18 @@ function glassNow(t, playing) {
 }
 if (GLASS_LINK) setInterval(() => {
   glassNow(curT(), !deck.paused);
-  invoke('glass_control').then(what => { if (what === 'toggle') toggle(); else if (what === 'next') next(false); else if (what === 'prev') prev(); }).catch(() => {});
+  invoke('glass_control').then(what => {
+    if (what === 'toggle') toggle(); else if (what === 'next') next(false); else if (what === 'prev') prev();
+    else if (typeof what === 'string' && what.startsWith('play:')) {
+      // G5: the song Cardomen handed back, found in your library by its name; nothing plays if it isn't there.
+      const name = what.slice(5).trim().toLowerCase(), base = name.replace(/\.(mp3|flac|ogg|wav|m4a)$/, '');
+      const i = LIB.tracks.findIndex(t => t && t.t && [name, base].includes(t.t.trim().toLowerCase()));
+      // It plays now and your queue goes on after it.
+      if (i < 0) toast('Esa canción no está en tu biblioteca.');
+      else if (P.pos < 0) playList([i], 0);
+      else { P.items.splice(P.pos + 1, 0, i); P.pos++; P.peek = null; loadTrack(true); uiQueue(); }
+    }
+  }).catch(() => {});
 }, 1200);
 function loadTrack(play) {
   const t = curT(); if (!t) return;
