@@ -21,17 +21,24 @@ const fmt = s => (s > 0 && isFinite(s)) ? (s >= 3600 ? `${Math.floor(s / 3600)}:
 const fmtLong = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
 const num = n => n.toLocaleString('es');
 const plural = (n, a, b) => `${num(n)} ${n === 1 ? a : b}`;
-const cmp = (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true });
+// un solo comparador para todo: mismo orden que localeCompare, pero sin rearmar las reglas del idioma en cada comparación
+const COLL = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+const cmp = (a, b) => COLL.compare(a, b);
 
 // crea un elemento: h('div', { class: 'x', onclick }, 'texto', otroElemento)
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
+  if (tag === 'img') e.decoding = 'async'; // las imágenes se abren fuera del hilo que dibuja: el scroll no espera por ellas
   if (attrs) for (const k in attrs) {
     const v = attrs[k]; if (v == null || v === false) continue;
     if (k === 'class') e.className = v; else if (k === 'html') e.innerHTML = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else if (k === 'style' && typeof v === 'object') { for (const [sk, sv] of Object.entries(v)) { if (sk.startsWith('--')) { if (sv != null) e.style.setProperty(sk, sv); } else e.style[sk] = sv; } } else e.setAttribute(k, v === true ? '' : v);
   }
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
+  // los enlaces de texto tipo "Ver todo" también se alcanzan con Tab y se abren con Enter o Espacio
+  if (attrs && attrs.onclick && attrs.class && /\bmore\b/.test(attrs.class) && !/^(button|a|input)$/.test(tag) && attrs.tabindex == null) {
+    e.setAttribute('role', 'button'); e.tabIndex = 0; e.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); e.click(); } });
+  }
   return e;
 }
 const ICON = {
@@ -197,10 +204,11 @@ const GRAV = (() => {
     const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
     const k = typeof S === 'object' && S.gravity != null ? S.gravity / 100 : 1;
     // la misma lupa de tu concepto en cada botón de cristal; si no existe todavía, la de antes
-    el.style.setProperty('--lens', k > 0.02 ? (typeof POCKET !== 'undefined' ? POCKET.lens(r.width, r.height, rad) : lens(r.width, r.height, rad, Math.round(+(el.dataset.lens || 1) * k * 20) / 20)) : 'blur(14px)');
+    el.style.setProperty('--lens', (k > 0.02 ? (typeof POCKET !== 'undefined' ? POCKET.lens(r.width, r.height, rad) : lens(r.width, r.height, rad, Math.round(+(el.dataset.lens || 1) * k * 20) / 20)) : null) || 'blur(14px)');
   }
   function glass(el, strength) { el.classList.add('glass'); if (strength) el.dataset.lens = strength; if (ok) { ro.observe(el); all.add(el); fit(el); } return el; }
   function refit() { all.forEach(el => { if (el.isConnected) fit(el); else { all.delete(el); ro.unobserve(el); } }); }
+  addEventListener('groma-cristal', refit);
 
   // gravedad: el elemento se inclina hacia el puntero, como atraído; al soltarlo vuelve seco, sin rebote
   function pull(el, mx0 = 4) { let max = mx0;
@@ -286,6 +294,8 @@ const GRAV = (() => {
   const pmaps = new Map();
   function pinchMap(d) {
     if (pmaps.has(d)) return pmaps.get(d);
+    // el mapa del agujero negro también se guarda entre aperturas: armarlo trababa el arranque
+    const lk = 'groma-pinch-v1-' + d; try { const sv = localStorage.getItem(lk); if (sv) { pmaps.set(d, sv); return sv; } } catch (e) {}
     const c = document.createElement('canvas'); c.width = c.height = d; const g = c.getContext('2d'), img = g.createImageData(d, d), px = img.data, R = d / 2;
     for (let y = 0; y < d; y++) for (let x = 0; x < d; x++) {
       const k = (y * d + x) * 4, dx = x + .5 - R, dy = y + .5 - R, r = Math.hypot(dx, dy) / R;
@@ -293,7 +303,7 @@ const GRAV = (() => {
       const m = r < 1 ? Math.sin(Math.PI * r) * (1 - r) * 1.6 : 0, l = Math.hypot(dx, dy) || 1;
       px[k] = 128 + (dx / l) * m * 127; px[k + 1] = 128 + (dy / l) * m * 127; px[k + 2] = 128; px[k + 3] = 255;
     }
-    g.putImageData(img, 0, 0); const u = c.toDataURL(); pmaps.set(d, u); return u;
+    g.putImageData(img, 0, 0); const u = c.toDataURL(); pmaps.set(d, u); try { localStorage.setItem(lk, u); } catch (e) {} return u;
   }
   // un filtro propio para cada deformación, para poder subir y bajar su fuerza en vivo
   function warpFilter(d) {
@@ -416,13 +426,15 @@ const GRAV = (() => {
 
   // ---------- los colores de una portada: se toman, se mezclan y se mueven lento, sin mostrar la imagen ----------
   const pals = new Map();
-  function palette(url) {
-    if (pals.has(url)) return pals.get(url);
+  // key: la ruta de la portada; así la misma portada no se vuelve a medir aunque su imagen cambie de dirección
+  function palette(url, key) {
+    const ck = key || url;
+    if (pals.has(ck)) return pals.get(ck);
     const pr = new Promise(res => {
-      const im = new Image(); im.crossOrigin = 'anonymous';
+      const im = new Image(); im.decoding = 'async'; im.crossOrigin = 'anonymous';
       im.onload = () => {
         try {
-          const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.drawImage(im, 0, 0, 32, 32);
+          const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 32, 32);
           const d = g.getImageData(0, 0, 32, 32).data, bins = new Map();
           for (let k = 0; k < d.length; k += 4) {
             const r = d[k], gg = d[k + 1], b = d[k + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 510, sat = mx === mn ? 0 : (mx - mn) / (255 - Math.abs(mx + mn - 255) || 1);
@@ -450,26 +462,46 @@ const GRAV = (() => {
       };
       im.onerror = () => res(null); im.src = url;
     });
-    pals.set(url, pr); return pr;
+    pals.set(ck, pr); return pr;
   }
   // varias manchas de color difuminadas que se mueven despacio, cada una a su ritmo
   // cada mancha se dibuja difuminada una sola vez, en una imagen pequeña; agrandada se ve como un degradado suave
   // y luego solo se mueve, sin volver a difuminar nada en cada cuadro
-  const blobCache = new Map();
-  function blobImg(c) {
-    if (blobCache.has(c)) return blobCache.get(c);
-    let u = null;
+  // la forma difuminada es la misma para todos los colores: se difumina una sola vez, en blanco,
+  // y cada mancha solo la pinta con su color (antes se volvía a difuminar por cada color nuevo)
+  let blobMask;
+  function blobImg() {
+    if (blobMask !== undefined) return blobMask;
+    blobMask = null;
     try { const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d');
-      g.filter = 'blur(14px) saturate(1.5)';
-      const gr = g.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N * .34); gr.addColorStop(0, c); gr.addColorStop(.45, c); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.filter = 'blur(14px)';
+      const gr = g.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N * .34); gr.addColorStop(0, '#fff');
+      // antes el color se apagaba hacia negro transparente; eso equivale a que el borde se desvanezca al cuadrado
+      for (let j = 0; j <= 20; j++) { const t = j / 20; gr.addColorStop(.45 + .55 * t, `rgba(255,255,255,${((1 - t) * (1 - t)).toFixed(4)})`); }
       g.fillStyle = gr; g.beginPath(); g.arc(N / 2, N / 2, N * .36, 0, Math.PI * 2); g.fill();
-      u = cv.toDataURL(); } catch (e) {}
-    blobCache.set(c, u); return u;
+      blobMask = cv.toDataURL(); } catch (e) {}
+    return blobMask;
+  }
+  // el mismo saturate(1.5) que antes hacía el lienzo, calculado sobre el color
+  const satCache = new Map(); let satCtx;
+  function sat15(c) {
+    if (satCache.has(c)) return satCache.get(c);
+    let out = c;
+    try { satCtx = satCtx || document.createElement('canvas').getContext('2d'); satCtx.fillStyle = '#000'; satCtx.fillStyle = c; const v = satCtx.fillStyle;
+      let r, gg, bb, al = 1;
+      if (v[0] === '#') { r = parseInt(v.slice(1, 3), 16); gg = parseInt(v.slice(3, 5), 16); bb = parseInt(v.slice(5, 7), 16); }
+      else { const m = v.match(/[\d.]+/g).map(Number); [r, gg, bb] = m; if (m.length > 3) al = m[3]; }
+      const k = 1.5, cl = x => Math.max(0, Math.min(255, Math.round(x)));
+      const R = (.213 + .787 * k) * r + (.715 - .715 * k) * gg + (.072 - .072 * k) * bb;
+      const G = (.213 - .213 * k) * r + (.715 + .285 * k) * gg + (.072 - .072 * k) * bb;
+      const B = (.213 - .213 * k) * r + (.715 - .715 * k) * gg + (.072 + .928 * k) * bb;
+      out = `rgba(${cl(R)},${cl(G)},${cl(B)},${al})`; } catch (e) {}
+    satCache.set(c, out); return out;
   }
   function aura(box, colors) {
     box.classList.add('g-aura'); box.style.backgroundImage = 'none';
     const old = [...box.querySelectorAll('.g-blob')];
-    colors.slice(0, 5).forEach((c, k) => { const b = document.createElement('i'); b.className = 'g-blob b' + k; b.style.setProperty('--c', c); const u = blobImg(c); if (u) b.style.backgroundImage = `url("${u}")`; b.style.opacity = 0; box.append(b); requestAnimationFrame(() => requestAnimationFrame(() => b.style.opacity = '')); });
+    colors.slice(0, 5).forEach((c, k) => { const b = document.createElement('i'); b.className = 'g-blob b' + k; b.style.setProperty('--c', c); const u = blobImg(); if (u) { b.classList.add('g-mask'); b.style.backgroundColor = sat15(c); b.style.webkitMaskImage = b.style.maskImage = `url("${u}")`; } b.style.opacity = 0; box.append(b); requestAnimationFrame(() => requestAnimationFrame(() => b.style.opacity = '')); });
     old.forEach(o => { o.style.opacity = 0; setTimeout(() => o.remove(), 900); });
   }
 
@@ -530,6 +562,48 @@ const FERRO = (() => {
    Fuera: un pozo de gravedad de 19 px que jala el fondo hacia la cápsula y una sombra que cae suave.
    Física: se jala con liga (L·tanh(d/L), L = 70) y vuelve con resorte k = 140 sin rebote, se aplasta con la velocidad,
    la esquina que jalas se agranda más, y al subirla sobre una lista se imanta a cada fila; al soltar, suena esa fila. */
+// ---------- los mapas del cristal se guardan entre aperturas ----------
+// Armar el mapa de cada lente (cada botón de cristal y la cápsula) tomaba unos segundos al abrir Groma con la ventana trabada.
+// Ahora se arman de a uno cuando la ventana está libre y se guardan en la memoria de Groma; las siguientes veces salen de ahí.
+// Mientras tanto ese botón usa el cristal difuminado normal y, en cuanto su mapa está listo, se pone la lente.
+const CRISTAL = (() => {
+  // el lienzo pasa a imagen fuera del hilo de la ventana (toBlob) y vuelve como texto para guardarlo
+  const toURL = c => new Promise(res => { try { c.toBlob(b => { if (!b) { res(c.toDataURL()); return; } const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(c.toDataURL()); fr.readAsDataURL(b); }); } catch (e) { res(c.toDataURL()); } });
+  const mem = new Map(), MAX = 160; let db = null;
+  const ready = new Promise(res => {
+    try {
+      const rq = indexedDB.open('groma-cristal', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('m');
+      rq.onsuccess = () => { db = rq.result; try { const cur = db.transaction('m').objectStore('m').openCursor(); cur.onsuccess = () => { const c = cur.result; if (c) { mem.set(c.key, c.value); c.continue(); } else res(); }; cur.onerror = () => res(); } catch (e) { res(); } };
+      rq.onerror = () => res(); rq.onblocked = () => res();
+    } catch (e) { res(); }
+  });
+  function put(k, v) {
+    mem.set(k, v);
+    try { if (!db) return; const st = db.transaction('m', 'readwrite').objectStore('m'); st.put(v, k);
+      // no crece sin fin al cambiar el tamaño de la ventana: se quedan los más recientes
+      if (mem.size > MAX) { const old = [...mem.keys()].slice(0, mem.size - MAX); old.forEach(o => { mem.delete(o); st.delete(o); }); } } catch (e) {}
+  }
+  const q = [], seen = new Set(); let busy = false, refitT = 0;
+  const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 600 }) : setTimeout(f, 30));
+  const done = () => { clearTimeout(refitT); refitT = setTimeout(() => dispatchEvent(new Event('groma-cristal')), 40); };
+  function run() {
+    if (!q.length) { busy = false; return; } busy = true;
+    idle(() => { const [k, make] = q.shift(); if (mem.has(k)) { done(); run(); return; }
+      // el dibujo se hace aquí; convertirlo en imagen se hace fuera del hilo de la ventana, y la ventana sigue libre
+      let v; try { v = make(); } catch (e) { v = null; }
+      Promise.resolve(v).then(val => { if (val) put(k, val); }, () => {}).then(() => { done(); run(); }); });
+  }
+  // pide un mapa: si ya está, lo devuelve; si no, lo arma después (y avisa con el evento groma-cristal)
+  function get(k, make) {
+    if (mem.has(k)) return mem.get(k);
+    if (!seen.has(k)) { seen.add(k); ready.then(() => { if (mem.has(k)) { done(); return; } q.push([k, make]); if (!busy) run(); }); }
+    return null;
+  }
+  ready.then(done);
+  return { get, ready, toURL };
+})();
+
 const POCKET = (() => {
   const NS = 'http://www.w3.org/2000/svg', BASE = { zoom: 2.10, blur: 0.54, ab: 0.21, grain: 0.27, grav: 16, reach: 24, shadow: .42, barrel: .55, chroma: 6, wchroma: 0, fall: 2.6 };
   // mientras algo se desplaza detrás del cristal, el navegador deja la distorsión congelada hasta que se detiene.
@@ -552,6 +626,33 @@ const POCKET = (() => {
   const sdBox = (px, py, bx, by, r) => { const qx = Math.abs(px) - bx + r, qy = Math.abs(py) - by + r; return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r; };
   const nrm = (px, py, bx, by, r) => { const qx = Math.abs(px) - bx + r, qy = Math.abs(py) - by + r; let gx, gy; if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy); gx = qx / l; gy = qy / l; } else if (qx > qy) { gx = 1; gy = 0; } else { gx = 0; gy = 1; } return [gx * (px < 0 ? -1 : 1), gy * (py < 0 ? -1 : 1)]; };
   const corner = (px, py, bx, by, r) => { const ix = Math.max(bx - r, 0), iy = Math.max(by - r, 0), ox = Math.max(Math.abs(px) - ix, 0), oy = Math.max(Math.abs(py) - iy, 0); return Math.min(1, Math.hypot(ox, oy) / Math.max(r, 1)); };
+  // los mapas del cristal se arman en un hilo aparte (Web Worker): la ventana sigue libre mientras se calculan.
+  // Si el hilo aparte no está disponible, se arman aquí como antes.
+  const BUILD = (() => {
+    let wk = null, id = 0; const wait = new Map();
+    try {
+      if (typeof OffscreenCanvas === 'function' && typeof Worker === 'function') {
+        const src = [
+          'var BASE = {}, devicePixelRatio = 1;',
+          'var document = { createElement: function () { return new OffscreenCanvas(1, 1); } };',
+          'var CRISTAL = { toURL: function (c) { return c.convertToBlob().then(function (b) { return new Promise(function (res) { var f = new FileReader(); f.onload = function () { res(f.result); }; f.readAsDataURL(b); }); }); } };',
+          'var sdBox = ' + sdBox.toString() + ';', 'var nrm = ' + nrm.toString() + ';', 'var corner = ' + corner.toString() + ';',
+          lensMaps.toString(), wellMap.toString(),
+          'onmessage = function (e) { var m = e.data; BASE = m.base; devicePixelRatio = m.dpr; Promise.resolve().then(function () {',
+          '  if (m.kind === "lens") { var o = lensMaps.apply(null, m.a); return Promise.all([o.map, o.mask, o.cmap]).then(function (x) { return { map: x[0], mask: x[1], cmap: x[2], scale: o.scale }; }); }',
+          '  return wellMap.apply(null, m.a); }).then(function (v) { postMessage({ id: m.id, v: v }); }, function (err) { postMessage({ id: m.id, err: String(err) }); }); };'
+        ].join('\n');
+        wk = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+        wk.onmessage = e => { const p = wait.get(e.data.id); if (!p) return; wait.delete(e.data.id); if (e.data.err) p.rej(e.data.err); else p.res(e.data.v); };
+        wk.onerror = () => { wk = null; wait.forEach(p => p.rej('hilo')); wait.clear(); };
+      }
+    } catch (e) { wk = null; }
+    function call(kind, a, local) {
+      if (!wk) return local();
+      return new Promise((res, rej) => { const i = ++id; wait.set(i, { res, rej }); wk.postMessage({ id: i, kind, a, base: JSON.parse(JSON.stringify(BASE)), dpr: Math.min(2, Math.max(1, devicePixelRatio || 1)) }); }).catch(() => local());
+    }
+    return { call };
+  })();
   // el mapa de la lente: para cada punto, de dónde toma la luz (la misma cuenta que el sombreador de tu concepto)
   // el mapa de la lente a la resolución real de la pantalla y en dos partes (grueso + fino): sin escalones ni pixelado
   function lensMaps(w, h, r, fx) {
@@ -576,7 +677,7 @@ const POCKET = (() => {
       // el color se separa solo en el borde: rojo hacia afuera, azul hacia dentro, como el canto de un lente
       const [nx, ny] = nrm(rx, ry, bx, by, r), cw = Math.pow(Math.min(1, Math.max(0, (en - .35) / .65)), 2); cro[k * 2] = nx * cw; cro[k * 2 + 1] = ny * cw;
     }
-    const img = (fill) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H); fill(im.data); g.putImageData(im, 0, 0); return c.toDataURL(); };
+    const img = (fill) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H); fill(im.data); g.putImageData(im, 0, 0); return CRISTAL.toURL(c); };
     // parte gruesa: 8 bits reparten todo el recorrido; parte fina: lo que le faltó a cada punto, con su propia escala chica
     const q = v => Math.round(Math.max(-1, Math.min(1, v)) * 127), res = new Float32Array(W * H * 2); let rm = .01;
     for (let k = 0; k < W * H * 2; k++) { const v = off[k] / mx; res[k] = off[k] - (q(v) + .5) / 127 * mx; rm = Math.max(rm, Math.abs(res[k])); }
@@ -590,7 +691,9 @@ const POCKET = (() => {
     w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h)); r = Math.min(Math.round(r), Math.floor(Math.min(w, h) / 2));
     // en botones chicos el color del borde se abre menos: si no, queda un anillo rojo
     const CH = BASE.chroma * Math.min(1, Math.min(w, h) / 90), key = `L${w}x${h}x${r}x${fx}x${BASE.zoom}x${BASE.barrel}x${CH.toFixed(1)}x${BASE.blur}x${BASE.ab}x${devicePixelRatio}x${BASE.shape || ''}`; if (cache.has(key)) return cache.get(key);
-    const { map, mask, cmap, scale } = lensMaps(w, h, r, fx), id = 'pk' + (n++), f = document.createElementNS(NS, 'filter');
+    const mp = CRISTAL.get(key, () => BUILD.call('lens', [w, h, r, fx], () => { const m = lensMaps(w, h, r, fx); return Promise.all([m.map, m.mask, m.cmap]).then(([map, mask, cmap]) => ({ map, mask, cmap, scale: m.scale })); }));
+    if (!mp) return null;
+    const { map, mask, cmap, scale } = mp, id = 'pk' + (n++), f = document.createElementNS(NS, 'filter');
     [['id', id], ['x', 0], ['y', 0], ['width', w], ['height', h], ['filterUnits', 'userSpaceOnUse'], ['primitiveUnits', 'userSpaceOnUse'], ['color-interpolation-filters', 'sRGB']].forEach(([a, v]) => f.setAttribute(a, v));
     const b0 = BASE.blur * 3.2, b1 = BASE.blur * (3.2 + 11.5);
     // liviano para que se mueva fluido: un solo desplazamiento, el color del borde solo si está encendido, y un difuminado corto
@@ -606,20 +709,26 @@ const POCKET = (() => {
     defs.append(f); const v = `url(#${id})`; cache.set(key, v); return v;
   }
   // el pozo de afuera: el fondo se curva hacia la cápsula, cada vez menos al alejarse
-  function well(w, h, r, o) {
-    const Q = Object.assign({}, BASE, o || {});
-    const R = Math.ceil(Q.reach * 2.4), W = Math.round(w) + R * 2, H = Math.round(h) + R * 2, key = `W${W}x${H}x${r}x${Q.grav}x${Q.reach}x${Q.fall}x${Q.wchroma}`; if (cache.has(key)) return cache.get(key);
+  // el mapa del pozo: cada punto de afuera se jala hacia la cápsula (se arma en un hilo aparte si se puede)
+  function wellMap(w, h, r, Q, W, H) {
     const bx = w / 2, by = h / 2, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H), d = im.data, s = Q.grav;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const rx = x + .5 - W / 2, ry = y + .5 - H / 2, sd = sdBox(rx, ry, bx, by, r), k = (y * W + x) * 4; let px = 0, py = 0;
       if (sd >= 0) { const nr = sd / Q.reach, [nx, ny] = nrm(rx, ry, bx, by, r), m = Q.fall ? Math.exp(-nr * Q.fall) : Math.exp(-nr * nr * 1.45); px = nx * m; py = ny * m; }
       d[k] = 128 + px * 127; d[k + 1] = 128 + py * 127; d[k + 2] = 128; d[k + 3] = 255;
     }
-    g.putImageData(im, 0, 0);
-    const id = 'pw' + (n++), f = document.createElementNS(NS, 'filter');
+    g.putImageData(im, 0, 0); return CRISTAL.toURL(c);
+  }
+  function well(w, h, r, o) {
+    const Q = Object.assign({}, BASE, o || {});
+    const R = Math.ceil(Q.reach * 2.4), W = Math.round(w) + R * 2, H = Math.round(h) + R * 2, key = `W${W}x${H}x${r}x${Q.grav}x${Q.reach}x${Q.fall}x${Q.wchroma}`; if (cache.has(key)) return cache.get(key);
+    // el mapa del pozo también sale de la memoria de Groma si ya se armó antes (armarlo al abrir trababa la ventana)
+    const url = CRISTAL.get(key, () => BUILD.call('well', [w, h, r, Q, W, H], () => wellMap(w, h, r, Q, W, H)));
+    if (!url) return null;
+    const s = Q.grav, id = 'pw' + (n++), f = document.createElementNS(NS, 'filter');
     [['id', id], ['x', 0], ['y', 0], ['width', W], ['height', H], ['filterUnits', 'userSpaceOnUse'], ['primitiveUnits', 'userSpaceOnUse'], ['color-interpolation-filters', 'sRGB']].forEach(([a, v]) => f.setAttribute(a, v));
     // el jalón: cerca del borde jala fuerte y se suelta rápido; el color se abre un poco en la curva
-    const wc = Q.wchroma, jal = `<feImage href="${c.toDataURL()}" x="0" y="0" width="${W}" height="${H}" result="m" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${(s * 2).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dg"/>`;
+    const wc = Q.wchroma, jal = `<feImage href="${url}" x="0" y="0" width="${W}" height="${H}" result="m" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="m" scale="${(s * 2).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dg"/>`;
     f.innerHTML = wc ? jal + `<feDisplacementMap in="dg" in2="m" scale="${(-wc).toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="dr"/><feDisplacementMap in="dg" in2="m" scale="${wc.toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="db"/>
       <feColorMatrix in="dr" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="r"/><feColorMatrix in="dg" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="g"/><feColorMatrix in="db" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="b"/>
       <feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen"/>` : jal;
@@ -634,10 +743,11 @@ const POCKET = (() => {
     const wellEl = document.createElement('div'); wellEl.className = 'pk-well'; wellEl.setAttribute('aria-hidden', 'true'); el.parentNode.insertBefore(wellEl, el);
     let focusSide = 0;
     const fit = () => { const r = el.getBoundingClientRect(); if (!r.width) return; const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, k = typeof S === 'object' && S.gravity != null ? S.gravity / 100 : 1;
-      if (ok && k > .02) { el.style.setProperty('--pk-lens', lens(r.width, r.height, rad, focusSide)); const wl = well(r.width, r.height, rad, el.id === 'player' ? { reach: 11, grav: 12 } : null); /* la cápsula jala menos lejos: no estira el texto de arriba */ wellEl.style.setProperty('--pk-well', wl.f); wellEl.style.setProperty('--pk-R', wl.R + 'px'); el.classList.add('pk-on'); } else el.classList.remove('pk-on');
+      const lz = ok && k > .02 ? lens(r.width, r.height, rad, focusSide) : null;
+      if (lz) { el.style.setProperty('--pk-lens', lz); const wl = well(r.width, r.height, rad, el.id === 'player' ? { reach: 11, grav: 12 } : null); /* la cápsula jala menos lejos: no estira el texto de arriba */ if (wl) { wellEl.style.setProperty('--pk-well', wl.f); wellEl.style.setProperty('--pk-R', wl.R + 'px'); } else wellEl.style.removeProperty('--pk-well'); el.classList.add('pk-on'); } else el.classList.remove('pk-on');
       wellEl.style.left = el.offsetLeft + 'px'; wellEl.style.top = el.offsetTop + 'px'; wellEl.style.width = el.offsetWidth + 'px'; wellEl.style.height = el.offsetHeight + 'px'; wellEl.style.borderRadius = rad + 'px'; };
     let fitT = 0; const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(fit, 140); };
-    new ResizeObserver(fitSoon).observe(el); addEventListener('resize', fitSoon); fit();
+    new ResizeObserver(fitSoon).observe(el); addEventListener('resize', fitSoon); addEventListener('groma-cristal', fit); fit();
     // el pozo dobla lo que hay detrás solo mientras tocas la cápsula: en reposo no recalcula nada en cada cuadro
     el.addEventListener('pointerenter', () => wellEl.classList.add('live')); el.addEventListener('pointerleave', () => { if (!drag) wellEl.classList.remove('live'); });
 
@@ -696,6 +806,7 @@ const POCKET = (() => {
     const fit = () => { const r = el.getBoundingClientRect(), pr = par.getBoundingClientRect(); if (!r.width) return; const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, k = typeof S === 'object' && S.gravity != null ? S.gravity / 100 : 1;
       if (k <= .02) { wl.style.display = 'none'; return; } wl.style.display = '';
       const v = well(r.width, r.height, rad, { grav: (o.grav || BASE.grav * .55) * k, reach: o.reach || 11, wchroma: (o.wchroma != null ? o.wchroma : 0) * k });
+      if (!v) { wl.style.display = 'none'; return; }
       wl.style.setProperty('--pk-well', v.f); wl.style.setProperty('--pk-R', v.R + 'px');
       wl.style.left = (r.left - pr.left + par.scrollLeft) + 'px'; wl.style.top = (r.top - pr.top + par.scrollTop) + 'px'; wl.style.width = r.width + 'px'; wl.style.height = r.height + 'px'; wl.style.borderRadius = rad + 'px'; };
     // el halo se enciende al pasar el puntero y se mueve junto con el botón: así no tuerce a los botones vecinos
@@ -1010,7 +1121,7 @@ const credit = (w, what) => h('p', { class: 'credit' }, (typeof bioOk === 'funct
 const DISC = (() => {
   const KEY = 'groma-disc'; let db = load(KEY, {});
   const keep = () => { const ks = Object.keys(db); if (ks.length > 80) ks.sort((a, b) => db[a].at - db[b].at).slice(0, ks.length - 80).forEach(k => delete db[k]); try { save(KEY, db); } catch (e) { db = {}; } };
-  const loadImg = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+  const loadImg = src => new Promise((res, rej) => { const im = new Image(); im.decoding = 'async'; im.onload = () => res(im); im.onerror = rej; im.src = src; });
   // busca el círculo más grande y completo (votos por la dirección del borde, luego se revisa el contorno)
   function find(im) {
     const S = 220 / Math.max(im.naturalWidth, im.naturalHeight), W = Math.max(8, Math.round(im.naturalWidth * S)), H = Math.max(8, Math.round(im.naturalHeight * S));
@@ -1347,8 +1458,8 @@ function coverBox(cls, path, label, big) {
   box.append(h('div', { class: 'ph', style: { '--c1': c1, '--c2': c2 } }, initials(label)));
   if (path) {
     const now = COVNOW.get(path + (big ? '|b' : ''));
-    if (now) { const im = new Image(); im.alt = ''; im.src = now; if (im.complete) im.classList.add('ok'); else { im.decoding = 'async'; im.onload = () => im.classList.add('ok'); } box.append(im); return box; }
-    box._load = () => coverURL(path, big).then(u => { if (!u) return; const im = new Image(); im.alt = ''; im.decoding = 'async'; im.onload = () => { im.classList.add('ok'); }; im.src = u; box.append(im); });
+    if (now) { const im = new Image(); im.decoding = 'async'; im.alt = ''; im.src = now; if (im.complete) im.classList.add('ok'); else { im.decoding = 'async'; im.onload = () => im.classList.add('ok'); } box.append(im); return box; }
+    box._load = () => coverURL(path, big).then(u => { if (!u) return; const im = new Image(); im.decoding = 'async'; im.alt = ''; im.decoding = 'async'; im.onload = () => { im.classList.add('ok'); }; im.src = u; box.append(im); });
     io.observe(box);
   }
   return box;
@@ -1636,7 +1747,7 @@ function uiTrack() {
   const t = curT(); if (!t) return;
   if (typeof DISCORD !== 'undefined') DISCORD.push();
   const al = LIB.albums[t.al];
-  if (al.cover) coverURL(al.cover).then(u => u && GRAV.palette(u)).then(c => { if (c && curT() === t) paintIconGlow(c); });
+  if (al.cover) coverURL(al.cover).then(u => u && GRAV.palette(u, al.cover)).then(c => { if (c && curT() === t) paintIconGlow(c); });
   // el color de fondo sigue a la canción en las páginas que no tienen portada propia, y la tarjeta de Inicio se pone al día
   { const v = here().v; if (['songs', 'albums', 'genres', 'mix', 'search'].includes(v)) glow(al.cover);
     if (v === 'home') { const old = document.querySelector('.keepw'); if (old) old.replaceWith(keepCard(t.i)); } }
@@ -1658,7 +1769,8 @@ function uiTrack() {
   markPlaying(); uiTime(); syncRight(); NOW.sync();
   if (window.GROMA_SEND) window.GROMA_SEND();
   // el vinilo del álbum se busca completo cuando suena una canción suya, venga de donde venga (lista, mix, búsqueda); las tarjetas se repintan solas
-  if (S.web !== false && S.wVinyl !== false && al) WEB.urgent(() => WEB.vinyl(al)).then(v => { if (v && curT() === t) paintV(v); }).catch(() => {});
+  // se busca en internet solo si la canción sigue sonando un segundo después: al pasar canciones rápido no se llena la fila de consultas
+  if (S.web !== false && S.wVinyl !== false && al) setTimeout(() => { if (curT() !== t) return; WEB.urgent(() => WEB.vinyl(al)).then(v => { if (v && curT() === t) paintV(v); }).catch(() => {}); }, 1000);
 }
 function uiTime() {
   const t = curT(), d = deck.duration || (t && t.d) || 0, c = deck.currentTime || 0;
@@ -2087,8 +2199,13 @@ const TTCAP = (() => {
   const place = () => { if (!pl.offsetWidth) return; const par = pl.offsetParent || pl.parentNode; fl.style.right = (par.clientWidth - pl.offsetLeft - pl.offsetWidth + 4) + 'px'; fl.style.bottom = (par.clientHeight - pl.offsetTop + 12) + 'px'; fl.classList.toggle('hide', pl.offsetWidth < 360); };
   new ResizeObserver(place).observe(pl); addEventListener('resize', place); setTimeout(place, 300);
   // la cápsula cambia de ancho y de lugar con animación (al abrir la cola o la letra): los botones la siguen cuadro a cuadro, sin saltar
-  let lastR = '', still = 0; const watch = () => { const r = pl.getBoundingClientRect(), k = Math.round(r.right) + ',' + Math.round(r.top); if (k !== lastR) { lastR = k; still = 0; place(); } else still++; requestAnimationFrame(watch); };
-  requestAnimationFrame(watch);
+  // solo vigila mientras algo se mueve: queda quieta después de medio segundo sin cambios y despierta con cualquier transición, animación o arrastre
+  let lastR = '', still = 0, wraf = 0; const watch = () => { const r = pl.getBoundingClientRect(), k = Math.round(r.right) + ',' + Math.round(r.top); if (k !== lastR) { lastR = k; still = 0; place(); } else still++; wraf = still > 30 ? 0 : requestAnimationFrame(watch); };
+  const wake = () => { still = 0; if (!wraf) wraf = requestAnimationFrame(watch); };
+  ['transitionrun', 'transitionend', 'animationstart', 'animationend'].forEach(ev => document.addEventListener(ev, wake, true));
+  pl.addEventListener('pointermove', wake); new ResizeObserver(wake).observe(document.body); addEventListener('resize', wake);
+  new MutationObserver(wake).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); new MutationObserver(wake).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  wake();
   syncL(); return { place, close };
 })();
 
@@ -2266,7 +2383,7 @@ function appGlow(coverPath) {
   const box = $('appGlow'); if (!box) return; const i = box.firstChild;
   if (!coverPath || S.albumColors === false || !S.glow) { box.classList.add('off'); appGlowKey = null; document.documentElement.classList.remove('glow-bright'); return; }
   box.classList.remove('off'); if (appGlowKey === coverPath) return; appGlowKey = coverPath;
-  glowURL(coverPath).then(u => u && GRAV.palette(u)).then(c => { if (c && appGlowKey === coverPath) { GRAV.aura(i, c); glowLight(c); } });
+  glowURL(coverPath).then(u => u && GRAV.palette(u, coverPath)).then(c => { if (c && appGlowKey === coverPath) { GRAV.aura(i, c); glowLight(c); } });
 }
 // si la portada da colores claros (amarillo, verde limón), el texto de apoyo sube de contraste para leerse sobre ellos
 function glowLight(c) {
@@ -2279,9 +2396,9 @@ function glow(coverPath) {
   if (!S.glow) return null;
   // si la página ya tiene su fondo de color, solo cambia los colores: las manchas viejas se funden con las nuevas
   const had = page.querySelector(':scope > .glow');
-  if (had) { const i0 = had.querySelector('i'); if (coverPath && S.albumColors !== false) glowURL(coverPath).then(u => u && GRAV.palette(u)).then(c => { if (c && had.isConnected) GRAV.aura(i0, c); }); return had; }
+  if (had) { const i0 = had.querySelector('i'); if (coverPath && S.albumColors !== false) glowURL(coverPath).then(u => u && GRAV.palette(u, coverPath)).then(c => { if (c && had.isConnected) GRAV.aura(i0, c); }); return had; }
   const g = h('div', { class: 'glow' + (S.reduce ? '' : ' pour'), 'aria-hidden': 'true' }); const i = h('i'); g.append(i);
-  if (coverPath && S.albumColors !== false) glowURL(coverPath).then(u => u && GRAV.palette(u)).then(c => { if (c) GRAV.aura(i, c); });
+  if (coverPath && S.albumColors !== false) glowURL(coverPath).then(u => u && GRAV.palette(u, coverPath)).then(c => { if (c) GRAV.aura(i, c); });
   else if (S.albumColors === false) i.style.background = 'radial-gradient(50% 60% at 50% 20%, rgba(244,244,246,.22), transparent)';
   else i.style.background = 'radial-gradient(40% 50% at 30% 30%, rgba(59,166,255,.55), transparent), radial-gradient(40% 50% at 70% 40%, rgba(255,93,143,.45), transparent), radial-gradient(40% 50% at 50% 70%, rgba(255,179,92,.35), transparent)';
   page.append(g); return g;
@@ -2329,7 +2446,7 @@ document.addEventListener('groma-vinyl', e => { const al = LIB.albums[LIB.albumK
 function useVinylCover(box, v) { const dgv = v && v.rel && /^dg:/.test(v.rel) && !DISC.peek(v.rel); if (dgv) { DISC.later(v.rel).then(x => { if (x && x.front && box.isConnected) useVinylCover(box, v); }); return; } let u = vinylCover(v); if (!u || box.dataset.vc === u) return;
   // solo una portada de frente: si la "portada" de la edición es una foto del producto (con el disco a la vista), queda la del álbum
   const d = DISC.peek(v.rel); if (!d) { DISC.later(v.rel).then(x => { if (x && box.isConnected) useVinylCover(box, v); }); return; } if (d.frontOk === false) return;
-  box.dataset.vc = u; if (/^https:\/\/i\.discogs\.com\//.test(u) && typeof HAS !== 'undefined' && HAS) { invoke('web_image', { url: u }).then(x => { const im = new Image(); im.alt = ''; im.onload = () => { box.querySelectorAll('img').forEach(y => y.remove()); im.classList.add('ok'); box.append(im); }; im.src = x; }).catch(() => {}); return; } const im = new Image(); im.alt = ''; im.onload = () => { if (Math.abs(im.naturalWidth / im.naturalHeight - 1) > .06) return; box.querySelectorAll('img').forEach(x => x.remove()); im.classList.add('ok'); box.append(im); }; im.src = u; }
+  box.dataset.vc = u; if (/^https:\/\/i\.discogs\.com\//.test(u) && typeof HAS !== 'undefined' && HAS) { invoke('web_image', { url: u }).then(x => { const im = new Image(); im.decoding = 'async'; im.alt = ''; im.onload = () => { box.querySelectorAll('img').forEach(y => y.remove()); im.classList.add('ok'); box.append(im); }; im.src = x; }).catch(() => {}); return; } const im = new Image(); im.decoding = 'async'; im.alt = ''; im.onload = () => { if (Math.abs(im.naturalWidth / im.naturalHeight - 1) > .06) return; box.querySelectorAll('img').forEach(x => x.remove()); im.classList.add('ok'); box.append(im); }; im.src = u; }
 // tarjetas que se ven: buscan su vinilo de a un álbum por vez, sin apurar
 const VQ = []; let vqBusy = false;
 async function vqPump() { if (vqBusy) return; vqBusy = true; while (VQ.length) { const f = VQ.shift(); try { await f(); } catch (e) {} } vqBusy = false; }
@@ -2703,7 +2820,7 @@ function vArtist(st) {
   const all = artistTracks(r);
   const art = h('i', { class: 'art' }), soft = h('i', { class: 'soft' });
   const bleedI = h('i'), bleed = h('div', { class: 'ableed', 'aria-hidden': 'true' }, bleedI);
-  const showImg = u => { const im = new Image(); im.onload = () => { art.style.backgroundImage = `url("${u}")`; art.classList.add('ok'); soft.style.backgroundImage = `url("${u}")`; bleedI.style.backgroundImage = `url("${u}")`; bleed.classList.add('ok'); }; im.src = u; };
+  const showImg = u => { const im = new Image(); im.decoding = 'async'; im.onload = () => { art.style.backgroundImage = `url("${u}")`; art.classList.add('ok'); soft.style.backgroundImage = `url("${u}")`; bleedI.style.backgroundImage = `url("${u}")`; bleed.classList.add('ok'); }; im.src = u; };
   if (r.cover) coverURL(r.cover, true).then(u => { if (u && !art.classList.contains('web')) showImg(u); });
   const bio = h('p', { class: 'bio' }), more = h('span'), facts = h('div', { class: 'facts' }), cred = h('span');
   const hero = h('div', { class: 'ahero' }, soft, art, h('p', { class: 'k' }, 'Artista'), h('h1', { class: 'title' }, r.name),
@@ -2883,7 +3000,7 @@ async function saveToFiles(al) {
   confirmBox('Guardar en tus archivos', body, `Guardar en ${plural(al.tracks.length, 'archivo', 'archivos')}`, async () => {
     const req = { paths: [...new Set(al.tracks.map(i => LIB.tracks[i].path))], title: `${al.t}, ${al.a}`, cover_url: coverCk.checked && caa ? caa : null };
     rows.forEach(r => { if (picks.get(r[0])) req[r[0]] = r[3]; });
-    if (discCk.checked && dsk) { req.disc_png = await new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = Math.min(600, im.naturalWidth || 360); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/png')); }; im.onerror = () => res(null); im.src = dsk.img; }); }
+    if (discCk.checked && dsk) { req.disc_png = await new Promise(res => { const im = new Image(); im.decoding = 'async'; im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = Math.min(600, im.naturalWidth || 360); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/png')); }; im.onerror = () => res(null); im.src = dsk.img; }); }
     if (fixCk.checked && fixes.length) req.files = fixes.map(t => { const f = FIXDB[t.path]; return { path: t.path, title: f.t || null, artist: f.a || null, album: f.al || null, year: f.y ? String(f.y).slice(0, 4) : null }; });
     if (fixCk.checked && fixes.length) req.paths = [...new Set([...req.paths, ...fixes.map(t => t.path)])];
     if (!req.cover_url && !req.disc_png && !(req.files && req.files.length) && !rows.some(r => picks.get(r[0]))) { toast('No marcaste nada, así que no cambié nada.'); return; }
@@ -2918,14 +3035,14 @@ function chooseVinyl(al) {
   if (cur && cur.color) colorSel.value = cur.color;
   const q = h('input', { type: 'text', placeholder: 'Artista y título, o un enlace de MusicBrainz', 'aria-label': 'Buscar a mano en MusicBrainz' });
   const found = h('div', { class: 'vfound' });
-  const thumb = e => { const b = h('div', { class: 'vth' }); if (e.art && e.rel && !/^dg:/.test(e.rel)) { const im = new Image(); im.alt = ''; im.loading = 'lazy'; im.onload = () => b.append(im); im.src = `https://coverartarchive.org/release/${e.rel}/front-250`; } return b; };
+  const thumb = e => { const b = h('div', { class: 'vth' }); if (e.art && e.rel && !/^dg:/.test(e.rel)) { const im = new Image(); im.decoding = 'async'; im.alt = ''; im.loading = 'lazy'; im.onload = () => b.append(im); im.src = `https://coverartarchive.org/release/${e.rel}/front-250`; } return b; };
   // las fotos se buscan cuando la fila aparece en la ventana, de a una (Discogs pide no apurar)
   const seen = new IntersectionObserver(es => es.forEach(x => { if (!x.isIntersecting) return; seen.unobserve(x.target); x.target._go && x.target._go(); }), { root: null, rootMargin: '120px' });
   // el disco de cada edición: el color anotado y, cuando aparece, la foto real del disco recortada
   const photoCk = h('input', { type: 'checkbox', 'aria-label': 'Usar la foto real del disco' }); photoCk.checked = !cur || cur.photo !== false;
   const swatch = (name, rel) => { const i = h('i', { class: 'vsw', style: { '--vc': WEB.swatch(name || 'negro') } });
     const go = () => DISC.later(rel).then(d => { const row0 = i.closest('.vrow'); const note = row0 && row0.querySelector('.vph');
-      const th = row0 && row0.querySelector('.vth'); if (th && d && d.front && !th.firstChild) invoke('web_image', { url: d.front }).then(x => { const im = new Image(); im.alt = ''; im.src = x; th.append(im); }).catch(() => {});
+      const th = row0 && row0.querySelector('.vth'); if (th && d && d.front && !th.firstChild) invoke('web_image', { url: d.front }).then(x => { const im = new Image(); im.decoding = 'async'; im.alt = ''; im.src = x; th.append(im); }).catch(() => {});
       if (d && d.img) { i.style.setProperty('--vimg', `url("${d.img}")`); i.classList.add('photo'); if (note) note.textContent = 'Foto real del disco: sí'; } else if (note) note.textContent = 'Foto real del disco: no hay una clara'; });
     if (rel && eds.find(x => x.rel === rel && x.art)) { i._go = go; requestAnimationFrame(() => seen.observe(i)); }
     return i; };
@@ -3044,14 +3161,20 @@ function bpmMixes() {
 }
 // la tarjeta: fondo con la foto del artista (o la portada) difuminada, y el nombre que se hunde como el logo de Groma
 const MIXCARDS = new Set(), MOSSIMG = new Map(); let mixRaf = 0, mixLast = 0;
+// las tarjetas de musgo solo se dibujan cuando se ven y cuando algo cambia (se mueven, llega su imagen, cambia su tamaño);
+// quietas, no vuelven a dibujarse
+const mixWake = card => { if (card) card.dirty = true; if (!mixRaf && MIXCARDS.size) mixRaf = requestAnimationFrame(mixLoop); };
+const MIX_IO = new IntersectionObserver(es => es.forEach(e => { const card = [...MIXCARDS].find(k => k.c === e.target); if (!card) return; card.vis = e.isIntersecting; if (card.vis) mixWake(card); }), { rootMargin: '120px' });
+const MIX_RO = new ResizeObserver(() => MIXCARDS.forEach(k => mixWake(k)));
+if (document.fonts) document.fonts.addEventListener('loadingdone', () => MIXCARDS.forEach(k => mixWake(k)));
 function mixCard(m) {
   const c = h('canvas', { class: 'mixc', role: 'button', tabindex: 0, 'aria-label': `Abrir el mix ${m.name}, unos ${m.avg} BPM, ${plural(m.list.length, 'canción', 'canciones')}` });
   const card = { c, m, bg: null, s: { x: 0, v: 0 } };
-  const useImg = u => { if (!u) return; const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { const o = document.createElement('canvas'); o.width = o.height = 260; const q = o.getContext('2d'); q.filter = 'blur(16px) saturate(1.3)'; const s = Math.max(260 / im.width, 260 / im.height) * 1.25; q.drawImage(im, (260 - im.width * s) / 2, (260 - im.height * s) / 2, im.width * s, im.height * s); card.bg = o; }; im.src = u; };
+  const useImg = u => { if (!u) return; const im = new Image(); im.decoding = 'async'; im.crossOrigin = 'anonymous'; im.onload = () => { const o = document.createElement('canvas'); o.width = o.height = 260; const q = o.getContext('2d'); q.filter = 'blur(16px) saturate(1.3)'; const s = Math.max(260 / im.width, 260 / im.height) * 1.25; q.drawImage(im, (260 - im.width * s) / 2, (260 - im.height * s) / 2, im.width * s, im.height * s); card.bg = o; mixWake(card); }; im.src = u; };
   const al = m.list.length ? LIB.albums[LIB.tracks[m.list[0]].al] : null;
   // el fondo es el plato de musgo del mix, nítido; el nombre va encima
   // el musgo ya cargado se reusa: al volver a Inicio la tarjeta sale con su foto desde el primer cuadro
-  if (m.img) { const k = MOSSIMG.get(m.img); if (k && k.complete && k.naturalWidth) { card.bg = k; card.moss = true; } else { const im = k || new Image(); MOSSIMG.set(m.img, im); im.addEventListener('load', () => { card.bg = im; card.moss = true; }); im.addEventListener('error', () => al && coverURL(al.cover, true).then(useImg)); if (!k) im.src = m.img; } }
+  if (m.img) { const k = MOSSIMG.get(m.img); if (k && k.complete && k.naturalWidth) { card.bg = k; card.moss = true; } else { const im = k || new Image(); MOSSIMG.set(m.img, im); im.addEventListener('load', () => { card.bg = im; card.moss = true; mixWake(card); }); im.addEventListener('error', () => al && coverURL(al.cover, true).then(useImg)); if (!k) im.src = m.img; } }
   else if (al) coverURL(al.cover, true).then(u => { if (!card.bg) useImg(u); });
   // un clic hunde el musgo hacia el punto que tocaste, como un agujero negro, y entras a su página
   const open = e => {
@@ -3064,16 +3187,19 @@ function mixCard(m) {
   const play = () => { card.s.v += 120; if (!m.list.length) { toast('Todavía estoy midiendo el ritmo de tu música para armar este mix.'); return; } playList(m.list, 0); toast(`Suena ${m.name}: ${plural(m.list.length, 'canción', 'canciones')} de ${plural(m.arts.length, 'artista', 'artistas')}, unos ${m.avg} BPM.`); };
   c.addEventListener('click', open); c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   GRAV.hold(c, e => ctxTracks(e, m.all, m.name, {}));
-  MIXCARDS.add(card); if (!mixRaf) mixRaf = requestAnimationFrame(mixLoop);
+  card.dirty = true; MIX_IO.observe(c); MIXCARDS.add(card); if (!mixRaf) mixRaf = requestAnimationFrame(mixLoop);
   return c;
 }
-scroller.addEventListener('scroll', () => { MIXCARDS.forEach(k => { k.s.v += 14; }); if (!mixRaf && MIXCARDS.size) mixRaf = requestAnimationFrame(mixLoop); }, { passive: true });
+scroller.addEventListener('scroll', () => { MIXCARDS.forEach(k => { if (k.vis !== false) k.s.v += 14; }); if (!mixRaf && MIXCARDS.size) mixRaf = requestAnimationFrame(mixLoop); }, { passive: true });
 function mixLoop(now) {
   const dt = Math.min(.033, (now - (mixLast || now)) / 1000); mixLast = now; mixRaf = 0; const DPR = Math.min(2, devicePixelRatio || 1); let any = false;
   MIXCARDS.forEach(card => {
-    const { c, m, s } = card; if (!c.isConnected) { MIXCARDS.delete(card); return; } any = true;
-    const W = c.clientWidth; if (!W) return; if (c.width !== Math.round(W * DPR)) { c.width = c.height = Math.round(W * DPR); }
+    const { c, m, s } = card; if (!c.isConnected) { MIXCARDS.delete(card); MIX_IO.unobserve(c); MIX_RO.unobserve(c); return; } any = true;
     s.v += (-170 * s.x - 2 * Math.sqrt(170) * .35 * s.v) * dt; s.x += s.v * dt; if (S.reduce) s.x = 0;
+    const moving = Math.abs(s.x) > .05 || Math.abs(s.v) > .5; if (moving) card.dirty = true;
+    if (card.vis === false || !card.dirty) return;
+    const W = c.clientWidth; if (!W) return; if (!card.ro) { card.ro = true; MIX_RO.observe(c); } if (c.width !== Math.round(W * DPR)) { c.width = c.height = Math.round(W * DPR); }
+    card.dirty = moving;
     const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0); g.clearRect(0, 0, W, W);
     g.save(); g.beginPath(); g.roundRect ? g.roundRect(0, 0, W, W, Math.max(14, W * .085)) : g.rect(0, 0, W, W); g.clip();
     if (card.bg && card.moss) g.drawImage(card.bg, 0, 0, W, W); else if (card.bg) g.drawImage(card.bg, -W * .15, -W * .15, W * 1.3, W * 1.3); else { g.fillStyle = '#1b1b22'; g.fillRect(0, 0, W, W); }
@@ -3090,8 +3216,8 @@ function mixLoop(now) {
       ch.forEach((x1, k) => { const cx = x + ws[k] / 2, u = (cx - pd) / tot * 2 - 1, y = y0 + li * lh + depth * (1 - u * u) - depth * .5, sl = -2 * u * depth / (tot / 2); g.save(); g.translate(cx, y); g.rotate(Math.atan(sl) * .9); g.textAlign = 'center'; g.fillText(x1, 0, 0); g.restore(); x += ws[k]; }); });
     g.restore();
   });
-  if (any && (Array.from(MIXCARDS).some(k => Math.abs(k.s.x) > .05 || Math.abs(k.s.v) > .5 || !k.bg))) mixRaf = requestAnimationFrame(mixLoop);
-  else if (any) mixRaf = requestAnimationFrame(t => setTimeout(() => mixLoop(t), 250));
+  if (any && (Array.from(MIXCARDS).some(k => Math.abs(k.s.x) > .05 || Math.abs(k.s.v) > .5 || (k.dirty && k.vis !== false)))) mixRaf = requestAnimationFrame(mixLoop);
+  else mixLast = 0;
 }
 
 /* ---------- la página de un musgo: su plato, su nombre que se hunde y toda tu música de ese ritmo ---------- */
@@ -3508,7 +3634,7 @@ const NOW = (() => {
   function sync() {
     const t = curT(); if (!t) return; const al = LIB.albums[t.al];
     title.textContent = t.t; artist.textContent = shortArtists(t.a); artist.title = t.a; album.textContent = al.t;
-    cover.replaceChildren(coverBox('cvw', null, al.t)); coverURL(al.cover, true).then(u => { if (curT() === t && !u) { GRAV.aura(bg, ['#4a4a52', '#33333a', '#5a5a64', '#26262c']); el.classList.remove('bright'); } if (u && curT() === t) { cover.replaceChildren(h('img', { src: u, alt: '' })); GRAV.palette(u).then(c => { if (curT() !== t) return; c = c || ['#4a4a52', '#33333a', '#5a5a64', '#26262c']; GRAV.aura(bg, c); el.classList.toggle('bright', lumOf(c) > .3); }); disc.style.setProperty('--art', `url("${u}")`); } });
+    cover.replaceChildren(coverBox('cvw', null, al.t)); coverURL(al.cover, true).then(u => { if (curT() === t && !u) { GRAV.aura(bg, ['#4a4a52', '#33333a', '#5a5a64', '#26262c']); el.classList.remove('bright'); } if (u && curT() === t) { cover.replaceChildren(h('img', { src: u, alt: '' })); coverURL(al.cover).then(sm => GRAV.palette(sm || u, al.cover)).then(c => { if (curT() !== t) return; c = c || ['#4a4a52', '#33333a', '#5a5a64', '#26262c']; GRAV.aura(bg, c); el.classList.toggle('bright', lumOf(c) > .3); }); disc.style.setProperty('--art', `url("${u}")`); } });
     // la letra: primero la del archivo o un .lrc al lado; si no hay y se permite, se busca en LRCLIB
     // Letra en escenario: al centro de la pantalla, la línea que suena en blanco, las que vienen tenues y las que pasaron se apagan
     miniT.textContent = t.t; miniA.textContent = `${shortArtists(t.a)} · ${al.t}`; miniCv.replaceChildren(); coverURL(al.cover).then(u => { if (u && curT() === t) miniCv.replaceChildren(h('img', { src: u, alt: '' })); });
@@ -4278,8 +4404,17 @@ const UPD = (() => {
       if (!u) { if (manual) { line(`Tienes la versión más nueva, la ${VERSION.v}.`); toast(`Tienes la versión más nueva, la ${VERSION.v}.`); } return; }
       line(`Groma ${u.version} está lista para instalar.`);
       confirmBox(`Groma ${u.version} está lista`, `Tienes la ${VERSION.v}. Groma la descarga, revisa su firma, la instala y se vuelve a abrir. Tu biblioteca y tus ajustes se quedan como están.`, 'Instalar', async () => {
-        toast(`Descargando Groma ${u.version}…`);
-        try { await invoke('update_install'); } catch (e) { toast('No pude instalar la actualización: ' + e); }
+        // se guarda dónde va la canción, para que al volver a abrirse siga en el mismo punto
+        try { const t = curT(); save('groma-state', { items: P.items.slice(Math.max(0, P.pos - 200), P.pos + 1000).map(i => LIB.tracks[i].path), pos: Math.min(P.pos, 200), t: deck.currentTime || 0, shuffle: P.shuffle, repeat: P.repeat, groma: P.groma, cur: t && t.path }); } catch (e) {}
+        let stop = null;
+        const fmtMB = b => (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
+        if (TAURI.event && TAURI.event.listen) stop = await TAURI.event.listen('update-progress', ev => { const d = ev.payload || {};
+          if (d.installing) { line(`Instalando Groma ${u.version}. Se vuelve a abrir en unos segundos.`); toast(`Instalando Groma ${u.version}…`, 8000); return; }
+          const pct = d.total ? Math.min(100, Math.round(d.done / d.total * 100)) : null;
+          const msg = pct != null ? `Descargando Groma ${u.version}: ${pct} % (${fmtMB(d.done)} de ${fmtMB(d.total)})` : `Descargando Groma ${u.version}: ${fmtMB(d.done)}`;
+          line(msg); toast(msg, 4000); }).catch(() => null);
+        toast(`Descargando Groma ${u.version}…`, 4000);
+        try { await invoke('update_install'); } catch (e) { toast('No pude instalar la actualización: ' + e); line('No pude instalar la actualización. Inténtalo otra vez.'); } finally { if (stop) stop(); }
       });
     } catch (e) { if (manual) { line('No pude revisar si hay una versión nueva. Revisa tu conexión e inténtalo otra vez.'); toast('No pude revisar si hay una versión nueva.'); } console.info('[Groma] actualización:', e); }
     finally { busy = false; }
@@ -4610,7 +4745,7 @@ const PLX = (() => {
     pl.desc = (meta.desc ? meta.desc.slice(0, 200) + ' ' : '') + `Traída de ${src === 'archivo' || src === 'lista' ? 'un archivo' : src}: ${num(found.length)} de ${num(found.length + miss.length)} canciones están en tu música.`;
     pl.missing = miss.slice(0, 500).map(x => ({ t: x.t || '', a: x.a || '' }));
     savePL(); renderPLs();
-    if (meta.imgData) { const im = new Image(); im.onload = () => { const s2 = Math.min(480, im.width, im.height), c = document.createElement('canvas'); c.width = c.height = s2; const m = Math.min(im.width, im.height);
+    if (meta.imgData) { const im = new Image(); im.decoding = 'async'; im.onload = () => { const s2 = Math.min(480, im.width, im.height), c = document.createElement('canvas'); c.width = c.height = s2; const m = Math.min(im.width, im.height);
       c.getContext('2d').drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, s2, s2);
       try { localStorage.setItem('groma-plimg-' + pl.id, c.toDataURL('image/jpeg', .86)); pl.img = true; savePL(); renderPLs(); if (here().k === pl.id) render(false, true); } catch (e) {} }; im.src = meta.imgData; }
     go({ v: 'playlist', k: pl.id }); toast(`Listo: ${pl.name} tiene ${plural(found.length, 'canción', 'canciones')}.`);
@@ -4898,7 +5033,7 @@ const RS3 = (() => {
     vyl.firstChild.style.backgroundImage = u ? `url("${u}")` : grad;
   }
   // el lomo a veces viene escaneado acostado: se pone de pie para que calce en el canto
-  function portrait(u) { return new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { if (im.height >= im.width) return res(u); try { const c = document.createElement('canvas'); c.width = im.height; c.height = im.width; const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate(-Math.PI / 2); g.drawImage(im, -im.width / 2, -im.height / 2); res(c.toDataURL('image/jpeg', .9)); } catch (e) { res(null); } }; im.onerror = () => res(null); im.src = u; }); }
+  function portrait(u) { return new Promise(res => { const im = new Image(); im.decoding = 'async'; im.crossOrigin = 'anonymous'; im.onload = () => { if (im.height >= im.width) return res(u); try { const c = document.createElement('canvas'); c.width = im.height; c.height = im.width; const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate(-Math.PI / 2); g.drawImage(im, -im.width / 2, -im.height / 2); res(c.toDataURL('image/jpeg', .9)); } catch (e) { res(null); } }; im.onerror = () => res(null); im.src = u; }); }
   function paint() {
     const t = curT(); if (!t || !obj) return; const al = LIB.albums[t.al]; if (!al) return;
     if (curKey !== al.key) { curKey = al.key; out = false; paintOut();
@@ -4911,7 +5046,7 @@ const RS3 = (() => {
     if (paint._al !== al.key) { paint._al = al.key; obj.classList.remove('hasback', 'hasspine'); obj.querySelector('.back').style.backgroundImage = ''; obj.querySelector('.spine').style.backgroundImage = '';
       const v = S.web !== false ? WEB.peekVinyl(al) : null, k = al.key;
       const go2 = v2 => v2 && DISC.sleeve(al, v2).then(r => { if (!r || paint._al !== k) return; if (r.back) { facesBack.style.backgroundImage = `url("${r.back}")`; obj.classList.add('hasback'); } if (r.spine) portrait(r.spine).then(u => { if (u && paint._al === k) { obj.querySelector('.spine').style.backgroundImage = `url("${u}")`; obj.classList.add('hasspine'); } }); }).catch(() => {});
-      if (v) go2(v); else if (S.web !== false && S.wVinyl !== false) WEB.vinyl(al).then(go2).catch(() => {});
+      if (v) go2(v); else if (S.web !== false && S.wVinyl !== false) setTimeout(() => { if (curT() === t) WEB.vinyl(al).then(go2).catch(() => {}); }, 1000);
       // el disco real (la foto recortada) también sale de la funda, si Groma ya la tiene
       const d = v && DISC.forAlbum(al, v); vyl.classList.toggle('photo', !!(d && d.img)); vyl.style.backgroundImage = d && d.img ? `url("${d.img}")` : ''; }
     // créditos y archivo
@@ -4927,7 +5062,7 @@ const RS3 = (() => {
         h('button', { class: 'a3open', onclick: () => revealInFolder(t.path) }, h('span', { html: ICON.folder }), 'Abrir carpeta')));
     const show = w => { if (curT() !== t) return; w = w || {}; const parts = [...(w.with && w.with.length ? [['Con', w.with.join(', ')]] : []), ...(w.credits || [])]; cred.replaceChildren(h('p', { class: 'a3h' }, 'Créditos'), ...(parts.length ? parts.map(([k, v]) => row(k, v)) : [h('p', { class: 'a3none' }, 'MusicBrainz no trae créditos para esta canción.')])); };
     cred.replaceChildren(h('p', { class: 'a3h' }, 'Créditos'), h('p', { class: 'a3none' }, 'Buscando créditos…'));
-    if (rs.offsetParent && S.web !== false) WEB.song(t).then(show).catch(() => show({})); else show(window.__mockCred || {});
+    if (rs.offsetParent && S.web !== false) setTimeout(() => { if (curT() === t) WEB.song(t).then(show).catch(() => show({})); }, 1000); else show(window.__mockCred || {});
   }
   const on = () => document.documentElement.classList.contains('rs3d');
   if (on()) build();
@@ -4943,18 +5078,27 @@ const RS3 = (() => {
 // la portada del detalle usa la misma imagen que ya cargó el lomo, así no vuela un cuadro con iniciales mientras llega
 const CVU = new Map();
 function cdCover(al) { const u = al.cover && CVU.get(al.cover); if (!u) { const b = h('div', { class: 'cdcv' + (al.cover ? ' wait' : '') }, coverBox('cv', al.cover, al.t)); return b; }
-  const im = new Image(); im.alt = ''; im.src = u; im.className = 'ok'; return h('div', { class: 'cdcv' }, h('div', { class: 'cv' }, im)); }
+  const im = new Image(); im.decoding = 'async'; im.alt = ''; im.src = u; im.className = 'ok'; return h('div', { class: 'cdcv' }, h('div', { class: 'cv' }, im)); }
 const CRATE = (() => {
-  const lumCache = new Map();
+  // qué tan claro es el borde de cada portada se guarda por portada (y entre aperturas): así el cajón no vuelve a medirlas al bajar
+  const EDGE_KEY = 'groma-edge-v1'; const edgeSaved = load(EDGE_KEY, {}); let edgeT = 0;
+  const lumCache = new Map(Object.entries(edgeSaved));
+  const keepEdge = (k, l) => { edgeSaved[k] = l; const ks = Object.keys(edgeSaved); if (ks.length > 4000) ks.slice(0, ks.length - 4000).forEach(x => delete edgeSaved[x]); clearTimeout(edgeT); edgeT = setTimeout(() => { try { save(EDGE_KEY, edgeSaved); } catch (e) {} }, 1500); };
   // qué tan claro es el borde de la portada, para escribir encima en negro o en blanco
-  function edgeTone(u) {
-    if (lumCache.has(u)) return Promise.resolve(lumCache.get(u));
-    return new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { try { const c = document.createElement('canvas'); c.width = 32; c.height = 4; const x = c.getContext('2d'); x.drawImage(im, 0, 0, im.width, Math.max(1, im.height * .06), 0, 0, 32, 4); const d = x.getImageData(0, 0, 32, 4).data; let l = 0; for (let i = 0; i < d.length; i += 4) l += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; l /= d.length / 4; lumCache.set(u, l); res(l); } catch (e) { res(80); } }; im.onerror = () => res(80); im.src = u; });
+  function edgeTone(u, key) {
+    const ck = key || u;
+    if (lumCache.has(ck)) return Promise.resolve(lumCache.get(ck));
+    // la portada se abre y se achica fuera del hilo que dibuja la ventana (createImageBitmap); aquí solo se leen 32 × 4 puntos
+    const measure = bm => { const c = document.createElement('canvas'); c.width = 32; c.height = 4; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bm, 0, 0); bm.close && bm.close();
+      const d = x.getImageData(0, 0, 32, 4).data; let l = 0; for (let i = 0; i < d.length; i += 4) l += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; return Math.round(l / (d.length / 4)); };
+    const done = l => { lumCache.set(ck, l); if (key) keepEdge(key, l); return l; };
+    if (typeof createImageBitmap === 'function') return fetch(u).then(r => r.blob()).then(b => createImageBitmap(b, { resizeWidth: 32, resizeHeight: 64, resizeQuality: 'low' })).then(measure).then(done).catch(() => 80);
+    return new Promise(res => { const im = new Image(); im.decoding = 'async'; im.crossOrigin = 'anonymous'; im.onload = () => { try { const c = document.createElement('canvas'); c.width = 32; c.height = 4; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, im.width, Math.max(1, im.height * .06), 0, 0, 32, 4); const d = x.getImageData(0, 0, 32, 4).data; let l = 0; for (let i = 0; i < d.length; i += 4) l += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; res(done(Math.round(l / (d.length / 4)))); } catch (e) { res(80); } }; im.onerror = () => res(80); im.src = u; });
   }
   function spineOf(al) {
     const sp = h('div', { class: 'csp' }, h('span', { class: 'ca' }, al.a), h('span', { class: 'ct' }, al.t), al.y ? h('span', { class: 'cy' }, String(al.y)) : null);
     // la portada se carga cuando el lomo está cerca de la vista (con miles de álbumes no se cargan todas juntas)
-    sp._load = () => { if (sp._ld) return; sp._ld = true; if (al.cover) coverURL(al.cover).then(u => { if (!u) return; CVU.set(al.cover, u); sp.style.setProperty('--cv', `url("${u}")`); edgeTone(u).then(l => sp.classList.toggle('lt', l > 160)); }); else sp.classList.add('none'); };
+    sp._load = () => { if (sp._ld) return; sp._ld = true; if (al.cover) coverURL(al.cover).then(u => { if (!u) return; CVU.set(al.cover, u); sp.style.setProperty('--cv', `url("${u}")`); edgeTone(u, al.cover).then(l => sp.classList.toggle('lt', l > 160)); }); else sp.classList.add('none'); };
     // cuando la búsqueda del vinilo termina o eliges otra edición, se vuelve a preguntar; si la nueva no tiene lomo, vuelve el generado
     sp._real = force => { if ((sp._asked && !force) || typeof DISC === 'undefined' || !DISC.sleeve) return; sp._asked = true; const v = WEB.peekVinyl(al); if (!v || !v.rel) { if (force) sp.classList.remove('real'); return; }
       DISC.sleeve(al, v).then(r => { if (r && r.spine) { sp.classList.add('real'); sp.style.setProperty('--sp', `url("${r.spine}")`); } else sp.classList.remove('real'); }).catch(() => {}); };
@@ -5065,9 +5209,10 @@ const CRATE = (() => {
 const METAL = (() => {
   const TONES = { 'Burbujas de cromo': { lc: '#eef2f8', base: '#26282e' }, 'Burbujas de musgo': { lc: '#f3dd9a', base: '#2d3620' } };
   const cache = {};
+  // el brillo se suaviza un poco (2,5 px) después de calcular la luz: sin eso se veía una trama de cuadritos en las burbujas grandes
   function sphere(tone) {
     if (cache[tone]) return cache[tone]; const t = TONES[tone];
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><filter id="m" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur in="SourceAlpha" stdDeviation="26" result="b"/><feSpecularLighting in="b" surfaceScale="16" specularConstant="1.2" specularExponent="18" lighting-color="${t.lc}" result="s"><fePointLight x="120" y="-160" z="380"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="sp"/><feSpecularLighting in="b" surfaceScale="10" specularConstant=".5" specularExponent="10" lighting-color="${t.lc}" result="s2"><fePointLight x="380" y="560" z="160"/></feSpecularLighting><feComposite in="s2" in2="SourceAlpha" operator="in" result="sp2"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="sp"/><feMergeNode in="sp2"/></feMerge></filter></defs><circle cx="200" cy="200" r="170" fill="${t.base}" filter="url(#m)"/></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><filter id="m" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur in="SourceAlpha" stdDeviation="26" result="b"/><feSpecularLighting in="b" surfaceScale="16" specularConstant="1.2" specularExponent="18" lighting-color="${t.lc}" result="s"><fePointLight x="120" y="-160" z="380"/></feSpecularLighting><feGaussianBlur in="s" stdDeviation="2.5" result="sb"/><feComposite in="sb" in2="SourceAlpha" operator="in" result="sp"/><feSpecularLighting in="b" surfaceScale="10" specularConstant=".5" specularExponent="10" lighting-color="${t.lc}" result="s2"><fePointLight x="380" y="560" z="160"/></feSpecularLighting><feGaussianBlur in="s2" stdDeviation="2.5" result="s2b"/><feComposite in="s2b" in2="SourceAlpha" operator="in" result="sp2"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="sp"/><feMergeNode in="sp2"/></feMerge></filter></defs><circle cx="200" cy="200" r="170" fill="${t.base}" filter="url(#m)"/></svg>`;
     return (cache[tone] = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`);
   }
   // lugares: siempre pegadas a los bordes, parte afuera de la página
@@ -5359,7 +5504,7 @@ const PHONE = (() => {
       reading = {
         feed(p) {
           if (p.total) total = p.total; if (p.done != null) done = Math.max(done, p.done);
-          if (p.cover && !art.has(p.cover)) { const im = new Image(); im.decoding = 'async'; im.onload = () => queue.push({ im, title: p.title, artist: p.artist }); im.src = NATIVE.convertFileSrc(p.cover); art.set(p.cover, im); }
+          if (p.cover && !art.has(p.cover)) { const im = new Image(); im.decoding = 'async'; im.decoding = 'async'; im.onload = () => queue.push({ im, title: p.title, artist: p.artist }); im.src = NATIVE.convertFileSrc(p.cover); art.set(p.cover, im); }
           else if (p.title && queue.length < 3 && Math.random() < 0.2) queue.push({ im: null, title: p.title, artist: p.artist });
         }
       };
@@ -6048,10 +6193,7 @@ POCKET.attach($('player'));
 ['sbtn', 'navBack', 'navFwd', 'wMin', 'wMax', 'wClose'].forEach(id => { const e = $(id); if (e) POCKET.halo(e); });
 
 $('miniBtn').addEventListener('click', toggleMini); if (!HAS) $('miniBtn').classList.add('hide');
-// el grano fino de la mica de la barra lateral
-(() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), im = g.createImageData(128, 128);
-  for (let k = 0; k < im.data.length; k += 4) { const v = 128 + (Math.random() - .5) * 255; im.data[k] = im.data[k + 1] = im.data[k + 2] = v; im.data[k + 3] = 9; }
-  g.putImageData(im, 0, 0); document.documentElement.style.setProperty('--mica-grain', `url("${c.toDataURL()}")`); })();
+// (aquí se armaba un grano para la barra lateral que ningún estilo usaba: se quitó, porque trababa el arranque)
 
 // si el equipo no alcanza a dibujar fluido con el cristal que dobla la luz, Groma lo cambia por cristal difuminado normal.
 // Mide unos segundos después de abrir; los colores y las animaciones siguen igual.

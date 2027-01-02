@@ -337,8 +337,7 @@ fn read_track(path: &Path, covers: &Path, roots: &[String], ctx: &PorCarpeta) ->
 }
 
 /// Abre la biblioteca que ya se leyó antes, sin tocar las carpetas.
-#[tauri::command]
-fn load_library(app: AppHandle) -> Library {
+fn load_library_sync(app: AppHandle) -> Library {
     let cache = read_cache(&app);
     allow_dirs(&app, &cache.roots);
     let roots = cache.roots.clone();
@@ -369,19 +368,32 @@ fn scan_blocking(app: &AppHandle, roots: Vec<String>) -> Result<Library, String>
     let mut cache = read_cache(app);
 
     // 1. encontrar los archivos de audio
+    // El tamaño y la fecha salen del mismo listado de la carpeta (en Windows no hace falta preguntarle al NAS otra vez por cada archivo),
+    // y las carpetas de primer nivel se recorren varias a la vez, para que una unidad de red no espere carpeta por carpeta.
+    let walk = |dir: &Path, depth0: bool| -> Vec<(PathBuf, u64, u64)> {
+        let mut out = Vec::new();
+        let w = walkdir::WalkDir::new(dir).follow_links(false);
+        let w = if depth0 { w.max_depth(1) } else { w };
+        for e in w.into_iter().filter_entry(|e| e.file_name() != APARTADAS).filter_map(|e| e.ok()) {
+            let p = e.path();
+            if e.file_type().is_file() && is_audio(p) {
+                let st = e.metadata().ok().and_then(|m| Some((m.len(), m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs()))).or_else(|| stamp(p));
+                if let Some((size, mtime)) = st { out.push((p.to_path_buf(), size, mtime)); }
+            }
+        }
+        out
+    };
     let mut found: Vec<(PathBuf, u64, u64)> = Vec::new();
     let mut seen = HashSet::new();
     for root in &roots {
-        for e in walkdir::WalkDir::new(root).follow_links(false).into_iter().filter_entry(|e| e.file_name() != APARTADAS).filter_map(|e| e.ok()) {
-            let p = e.path();
-            if e.file_type().is_file() && is_audio(p) {
-                let key = p.to_string_lossy().to_string();
-                if seen.insert(key) {
-                    if let Some((size, mtime)) = stamp(p) {
-                        found.push((p.to_path_buf(), size, mtime));
-                    }
-                }
-            }
+        let rp = Path::new(root);
+        let subdirs: Vec<PathBuf> = fs::read_dir(rp).map(|rd| rd.filter_map(|e| e.ok())
+            .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false) && e.file_name() != APARTADAS)
+            .map(|e| e.path()).collect()).unwrap_or_default();
+        let mut lists: Vec<Vec<(PathBuf, u64, u64)>> = subdirs.par_iter().with_max_len(1).map(|d| walk(d, false)).collect();
+        lists.insert(0, walk(rp, true));
+        for (p, size, mtime) in lists.into_iter().flatten() {
+            if seen.insert(p.to_string_lossy().to_string()) { found.push((p, size, mtime)); }
         }
     }
 
@@ -439,8 +451,7 @@ fn scan_blocking(app: &AppHandle, roots: Vec<String>) -> Result<Library, String>
 
 /// Entrega los bytes de una portada para que la ventana la pinte sin quedar "manchada"
 /// por otro origen (así puede sacar sus colores). Solo lee imágenes; nunca escribe.
-#[tauri::command]
-fn read_cover(path: String) -> Result<tauri::ipc::Response, String> {
+fn read_cover_sync(path: String) -> Result<tauri::ipc::Response, String> {
     let p = PathBuf::from(&path);
     let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
     if !["jpg", "jpeg", "png", "webp", "gif", "bmp"].contains(&ext.as_str()) {
@@ -454,8 +465,7 @@ fn read_cover(path: String) -> Result<tauri::ipc::Response, String> {
 }
 
 /// Busca la letra en un archivo .lrc con el mismo nombre que la canción, junto a ella. Solo lee.
-#[tauri::command]
-fn read_lrc(path: String) -> Option<String> {
+fn read_lrc_sync(path: String) -> Option<String> {
     let p = PathBuf::from(&path).with_extension("lrc");
     let meta = std::fs::metadata(&p).ok()?;
     if !meta.is_file() || meta.len() > 512_000 { return None; }
@@ -550,16 +560,14 @@ fn thumbnail_cache_paths(app: &AppHandle, path: &str, size: u32) -> Result<(Path
 }
 
 /// Lee una miniatura WebP persistida si el archivo de portada no cambió.
-#[tauri::command]
-fn read_cover_thumbnail(app: AppHandle, path: String, size: u32) -> Result<Vec<u8>, String> {
+fn read_cover_thumbnail_sync(app: AppHandle, path: String, size: u32) -> Result<Vec<u8>, String> {
     let (image, stamp, signature) = thumbnail_cache_paths(&app, &path, size)?;
     if fs::read_to_string(stamp).ok().as_deref() != Some(signature.as_str()) { return Ok(Vec::new()); }
     match fs::read(image) { Ok(bytes) => Ok(bytes), Err(_) => Ok(Vec::new()) }
 }
 
 /// Persiste en la caché de Groma la miniatura WebP ya reducida por la interfaz.
-#[tauri::command]
-fn write_cover_thumbnail(app: AppHandle, path: String, size: u32, bytes: Vec<u8>) -> Result<(), String> {
+fn write_cover_thumbnail_sync(app: AppHandle, path: String, size: u32, bytes: Vec<u8>) -> Result<(), String> {
     if bytes.len() > 8_000_000 || bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
         return Err("miniatura WebP no válida".into());
     }
@@ -745,8 +753,7 @@ fn get_fields(tag: &lofty::tag::Tag) -> TagFields {
         title: tag.title().map(|s| s.to_string()), artist: tag.artist().map(|s| s.to_string()), album: tag.album().map(|s| s.to_string()),
     }
 }
-#[tauri::command]
-fn read_tag_fields(app: AppHandle, path: String) -> Result<TagFields, String> {
+fn read_tag_fields_sync(app: AppHandle, path: String) -> Result<TagFields, String> {
     let p = known_track(&app, &path)?;
     let tf = read_tf(&p)?;
     Ok(tf.primary_tag().or_else(|| tf.first_tag()).map(get_fields).unwrap_or_default())
@@ -991,8 +998,7 @@ async fn write_tags(app: AppHandle, w: TagWrite) -> Result<String, String> {
         Ok(serde_json::json!({ "id": id, "done": done, "failed": failed }).to_string())
     }).await.map_err(|e| e.to_string())?
 }
-#[tauri::command]
-fn list_tag_backups(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
+fn list_tag_backups_sync(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
     let dir = backups_dir(&app)?; let mut out = Vec::new();
     if let Ok(rd) = fs::read_dir(&dir) { for e in rd.flatten() { if let Ok(b) = fs::read(e.path().join("respaldo.json")) { if let Ok(v) = serde_json::from_slice::<Backup>(&b) {
         out.push(serde_json::json!({ "id": v.id, "at": v.at, "title": v.title, "n": v.entries.len(), "undone": v.undone })); } } } }
@@ -1072,7 +1078,14 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_updater::UpdaterExt;
     let up = app.updater().map_err(|e| e.to_string())?;
     let Some(u) = up.check().await.map_err(|e| e.to_string())? else { return Err("Ya tienes la versión más nueva.".into()) };
-    u.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    // avisa cuánto lleva la descarga (cada 2 %), para que la ventana muestre el avance
+    let app2 = app.clone(); let mut done: u64 = 0; let mut last: u64 = u64::MAX;
+    u.download_and_install(move |chunk, total| {
+        done += chunk as u64;
+        let pct = total.map(|t| if t > 0 { done * 100 / t } else { 0 }).unwrap_or(0);
+        if pct / 2 != last { last = pct / 2; let _ = app2.emit("update-progress", serde_json::json!({ "done": done, "total": total })); }
+    }, || {}).await.map_err(|e| e.to_string())?;
+    let _ = app.emit("update-progress", serde_json::json!({ "installing": true }));
     app.restart();
 }
 
@@ -1127,8 +1140,7 @@ fn export_playlist(path: String, text: String) -> Result<(), String> {
     std::fs::write(&tmp, text.as_bytes()).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &p).map_err(|e| { let _ = std::fs::remove_file(&tmp); e.to_string() })
 }
-#[tauri::command]
-fn import_playlist_file(path: String) -> Result<String, String> {
+fn import_playlist_file_sync(path: String) -> Result<String, String> {
     let p = PathBuf::from(&path);
     if !playlist_ext_ok(&p) { return Err("Groma lee playlists en .csv, .m3u8, .m3u o .txt.".into()); }
     let m = std::fs::metadata(&p).map_err(|e| e.to_string())?;
@@ -1302,3 +1314,40 @@ async fn restore_apartadas(app: AppHandle) -> Result<usize, String> {
 #[cfg(mobile)] #[tauri::command] fn show_main() {}
 #[cfg(mobile)] #[tauri::command] async fn update_check() -> Result<Option<serde_json::Value>, String> { Ok(None) }
 #[cfg(mobile)] #[tauri::command] async fn update_install() -> Result<(), String> { Err("En Android, Groma se actualiza instalando el APK nuevo.".into()) }
+
+// ---------- lecturas en segundo plano ----------
+// Tauri corre en el hilo de la ventana los comandos que no son async: mientras leen un archivo (más en el NAS)
+// la ventana entera se congela. Estos los hacen en un hilo aparte; leen exactamente lo mismo, solo para leer.
+#[tauri::command]
+async fn load_library(app: AppHandle) -> Library {
+    tauri::async_runtime::spawn_blocking(move || load_library_sync(app)).await
+        .unwrap_or_else(|_| Library { roots: Vec::new(), tracks: Vec::new(), read_now: 0, from_memory: 0 })
+}
+#[tauri::command]
+async fn read_cover(path: String) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || read_cover_sync(path)).await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn read_lrc(path: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || read_lrc_sync(path)).await.ok().flatten()
+}
+#[tauri::command]
+async fn read_cover_thumbnail(app: AppHandle, path: String, size: u32) -> Result<Vec<u8>, String> {
+    tauri::async_runtime::spawn_blocking(move || read_cover_thumbnail_sync(app, path, size)).await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn write_cover_thumbnail(app: AppHandle, path: String, size: u32, bytes: Vec<u8>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || write_cover_thumbnail_sync(app, path, size, bytes)).await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn read_tag_fields(app: AppHandle, path: String) -> Result<TagFields, String> {
+    tauri::async_runtime::spawn_blocking(move || read_tag_fields_sync(app, path)).await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn list_tag_backups(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || list_tag_backups_sync(app)).await.map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn import_playlist_file(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || import_playlist_file_sync(path)).await.map_err(|e| e.to_string())?
+}

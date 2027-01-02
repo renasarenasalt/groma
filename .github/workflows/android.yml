@@ -54,7 +54,8 @@ jobs:
           key: groma-android-key-v1
 
       - name: Armar el APK
-        run: npx tauri android build --apk --ci
+        # solo teléfonos de 64 bits (casi todos desde 2017): el APK pesa cerca de un cuarto que con las 4 arquitecturas
+        run: npx tauri android build --apk --target aarch64 --ci
 
       - name: Firmar el APK
         run: |

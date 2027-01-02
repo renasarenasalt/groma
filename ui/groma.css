@@ -9,6 +9,12 @@
 @font-face { font-family: 'Inter'; font-style: normal; font-weight: 400; font-display: swap; src: url('fonts/inter-latin-ext-400-normal.woff2') format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
 @font-face { font-family: 'Inter'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/inter-latin-ext-600-normal.woff2') format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
 @font-face { font-family: 'Inter'; font-style: normal; font-weight: 700; font-display: swap; src: url('fonts/inter-latin-ext-700-normal.woff2') format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
+/* letras como č, ł, ő o ş: mismo tipo de letra en todos los grosores, sin cambiar de fuente a media palabra */
+@font-face { font-family: 'Unbounded'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/unbounded-latin-ext-600-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Unbounded'; font-style: normal; font-weight: 700; font-display: swap; src: url('fonts/unbounded-latin-ext-700-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Unbounded'; font-style: normal; font-weight: 800; font-display: swap; src: url('fonts/unbounded-latin-ext-800-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/inter-latin-ext-500-normal.woff2') format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 800; font-display: swap; src: url('fonts/inter-latin-ext-800-normal.woff2') format('woff2'); unicode-range: U+0100-024F, U+1E00-1EFF; }
 /* =====================================================================
    Gravity: el sistema de diseño de Groma
    Una sola capa para toda la app. Las pantallas solo usan estas piezas.
@@ -309,6 +315,8 @@ h2 .more:hover { color: var(--text); }
 .opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .opt b { display: block; font-weight: 600; }
 .opt span { display: block; font-size: 13px; color: var(--dim); margin-top: 2px; line-height: 1.45; }
+/* las filas con un campo para escribir (carpeta de red, dirección de Navidrome): el texto arriba a todo lo ancho y el campo debajo, para que la explicación no quede apretada */
+.opt:has(> input:not([type=range]):not([type=checkbox])), .opt:has(> div > input:not([type=range]):not([type=checkbox])) { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .opt input[type=range] { width: 160px; accent-color: var(--text); }
 .sw { position: relative; width: 46px; height: 26px; border-radius: 13px; background: rgba(255,255,255,.12); flex: none; }
 .sw i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--dim); }
@@ -943,6 +951,7 @@ html.mica .app.bp-xs::before { left: 0; }
 
 /* las manchas ya vienen difuminadas en su imagen: sin el degradado de CSS que dejaba bordes */
 .g-aura .g-blob[style*="background-image"] { background-size: 100% 100%; background-repeat: no-repeat; background-color: transparent; }
+.g-aura .g-blob.g-mask { background-image: none; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
 .g-aura .g-blob { width: 80%; height: 88%; }
 .g-aura .b0 { left: -16%; top: -22%; } .g-aura .b1 { right: -18%; top: -14%; } .g-aura .b2 { left: 12%; top: 20%; width: 74%; }
 .g-aura .b3 { left: -22%; bottom: -30%; width: 70%; } .g-aura .b4 { right: -8%; bottom: -32%; width: 64%; }

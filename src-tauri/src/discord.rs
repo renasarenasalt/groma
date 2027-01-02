@@ -40,6 +40,13 @@ fn send(p: &mut Pipe, op: u32, v: &Value) -> std::io::Result<Value> {
     let mut data = vec![0u8; len]; p.read_exact(&mut data)?;
     Ok(serde_json::from_slice(&data).unwrap_or(Value::Null))
 }
+// envía en un hilo aparte y espera la respuesta como mucho 3 s: en Windows la tubería de Discord no tiene tiempo límite propio,
+// y si Discord se traba, Groma no se queda esperando para siempre
+fn send_timed(mut p: Pipe, op: u32, v: Value) -> Option<Pipe> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || { let ok = send(&mut p, op, &v).is_ok(); let _ = tx.send((p, ok)); });
+    match rx.recv_timeout(Duration::from_secs(3)) { Ok((p, true)) => Some(p), _ => None }
+}
 fn worker(rx: Receiver<Msg>) {
     let mut conn: Option<(Pipe, String)> = None; let mut nonce: u64 = 0;
     while let Ok(mut m) = rx.recv() {
@@ -47,14 +54,15 @@ fn worker(rx: Receiver<Msg>) {
         if conn.as_ref().map(|c| c.1 != m.id).unwrap_or(false) { conn = None; }
         if conn.is_none() {
             if m.act.is_none() { continue; }
-            if let Some(mut p) = open_pipe() {
-                if send(&mut p, 0, &json!({ "v": 1, "client_id": m.id })).is_ok() { conn = Some((p, m.id.clone())); }
+            if let Some(p) = open_pipe() {
+                if let Some(p) = send_timed(p, 0, json!({ "v": 1, "client_id": m.id })) { conn = Some((p, m.id.clone())); }
             }
         }
-        if let Some((p, _)) = conn.as_mut() {
+        if let Some((p, id)) = conn.take() {
             nonce += 1;
             let frame = json!({ "cmd": "SET_ACTIVITY", "args": { "pid": std::process::id(), "activity": m.act }, "nonce": nonce.to_string() });
-            if send(p, 1, &frame).is_err() { conn = None; } // Discord se cerró: se reintenta con la próxima canción
+            // si Discord se cerró o no contesta en 3 s, se suelta la conexión y se reintenta en el próximo aviso (cada 20 s o al cambiar de canción)
+            if let Some(p) = send_timed(p, 1, frame) { conn = Some((p, id)); }
         }
     }
 }
