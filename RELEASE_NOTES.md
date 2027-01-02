@@ -4,6 +4,16 @@ Groma es una app de música para la música que ya tienes: lee tus carpetas, rec
 
 Esta es una versión de prueba.
 
+## Lo nuevo en la 0.4.4
+
+- **Groma se mueve:** cada acción tiene su movimiento, con tres fuerzas: imán para lo que eliges, agujero negro para lo que se va y el cristal de Glass Pocket para lo que flota encima. Todo se pega donde queda, sin rebote, y se apaga con Reducir movimiento.
+- **Imán:** play y los botones de la cápsula se inclinan cuando los presionas; la barra de tiempo jala el título y los tiempos; la barra izquierda, las pestañas y las filas cercanas a la canción que suena se inclinan hacia lo que eliges. La estrella de favorita se deja atraer por el puntero y los interruptores se pegan al otro lado.
+- **Agujero negro:** lo que quitas de la cola y lo que deja de salir al buscar se lo traga un agujero negro. Soltar un álbum en A continuación lo manda a la cola así, y al cerrar la ventana Groma se va tragada por la ×.
+- **Cristal con peso:** la lente de la cápsula pesa el doble. Los avisos, los menús y las ventanas flotan y caen con gravedad, el modo claro se derrama desde el botón y el color de la portada cae detrás de la página.
+- **Discos:** en el cajón, los lomos salen hacia el puntero y el disco elegido viaja a su lugar; el vinilo rueda al asomarse y la funda gira con peso. En el tocadiscos, el disco se rasca con la mano y sigue girando con el impulso hasta volver a la velocidad del motor.
+- **Barra izquierda:** en Windows usa el Aero borroso casi negro de la familia Glass Pocket.
+- **En español otra vez:** Groma vuelve al español una sola vez; si lo prefieres, el inglés sigue en Ajustes.
+
 ## Lo nuevo en la 0.4.3
 
 - **La ventana ya no se congela:** mientras Groma lee tu biblioteca, las portadas, las letras o las etiquetas, la ventana sigue respondiendo.
