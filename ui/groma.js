@@ -1628,6 +1628,7 @@ function uiPlay() {
   $('pArt').classList.toggle('paused', !P.playing); GRAV.kickSpin();
   document.querySelectorAll('.bars').forEach(b => b.classList.toggle('paused', !P.playing));
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = P.playing ? 'playing' : 'paused';
+  if (window.GROMA_SEND) window.GROMA_SEND();
   NOW.state();
   if (typeof DISCORD !== 'undefined') DISCORD.push();
 }
@@ -1655,6 +1656,7 @@ function uiTrack() {
     coverURL(al.cover).then(u => { try { navigator.mediaSession.metadata = new MediaMetadata({ title: t.t, artist: t.a, album: al.t, artwork: u ? [{ src: u, sizes: '320x320', type: 'image/webp' }] : [] }); } catch (e) {} });
   }
   markPlaying(); uiTime(); syncRight(); NOW.sync();
+  if (window.GROMA_SEND) window.GROMA_SEND();
   // el vinilo del álbum se busca completo cuando suena una canción suya, venga de donde venga (lista, mix, búsqueda); las tarjetas se repintan solas
   if (S.web !== false && S.wVinyl !== false && al) WEB.urgent(() => WEB.vinyl(al)).then(v => { if (v && curT() === t) paintV(v); }).catch(() => {});
 }
@@ -1691,6 +1693,22 @@ setInterval(() => { if (P.playing) uiTime(); }, 250);
 if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession;
   try { ms.setActionHandler('play', () => ttPlay()); ms.setActionHandler('pause', () => ttPause()); ms.setActionHandler('nexttrack', () => next(false)); ms.setActionHandler('previoustrack', prev); ms.setActionHandler('seekto', e => { deck.currentTime = e.seekTime; }); } catch (e) {}
+}
+// en Android: la notificación, la pantalla bloqueada y los audífonos los maneja la parte nativa de Groma; aquí se le cuenta qué suena
+if (window.GromaAndroid) {
+  const A = window.GromaAndroid; let lastArt = null;
+  window.GROMA_SEND = () => {
+    const t = curT(); if (!t) return; const al = LIB.albums[t.al];
+    try { A.update(JSON.stringify({ title: t.t, artist: t.a, album: al ? al.t : '', playing: !!P.playing, pos: Math.round((deck.currentTime || 0) * 1000), dur: Math.round(durNow() * 1000) })); } catch (e) {}
+    const cv = al && al.cover;
+    if (cv !== lastArt) { lastArt = cv; if (!cv) { try { A.art(''); } catch (e) {} } else coverURL(cv).then(u => u ? fetch(u).then(r => r.blob()) : null).then(b => { if (!b || lastArt !== cv) return; const fr = new FileReader(); fr.onload = () => { try { A.art(String(fr.result).split(',')[1] || ''); } catch (e) {} }; fr.readAsDataURL(b); }).catch(() => {}); }
+  };
+  window.GROMA_MEDIA = (a, v) => {
+    if (a === 'play') ttPlay(); else if (a === 'pause') ttPause(); else if (a === 'toggle') toggle();
+    else if (a === 'next') next(false); else if (a === 'prev') prev(); else if (a === 'seek') seekTo((v || 0) / 1000);
+    setTimeout(window.GROMA_SEND, 200);
+  };
+  deck.addEventListener('seeked', () => window.GROMA_SEND());
 }
 
 // el color de la portada: la gota bajo Groma y la línea fina de la cápsula
