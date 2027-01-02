@@ -687,13 +687,14 @@ const POCKET = (() => {
     const cmap = img(d => { for (let k = 0; k < W * H; k++) { d[k * 4] = 128 + cro[k * 2] * 127; d[k * 4 + 1] = 128 + cro[k * 2 + 1] * 127; d[k * 4 + 2] = 128; d[k * 4 + 3] = 255; } });
     return { map, fine, mask, cmap, scale: mx * 255 / 127, fscale: rm * 255 / 127 };
   }
-  function lens(w, h, r, fx = 0) {
+  function lens(w, h, r, fx = 0, mul = 1) {
     w = Math.max(8, Math.round(w)); h = Math.max(8, Math.round(h)); r = Math.min(Math.round(r), Math.floor(Math.min(w, h) / 2));
     // en botones chicos el color del borde se abre menos: si no, queda un anillo rojo
-    const CH = BASE.chroma * Math.min(1, Math.min(w, h) / 90), key = `L${w}x${h}x${r}x${fx}x${BASE.zoom}x${BASE.barrel}x${CH.toFixed(1)}x${BASE.blur}x${BASE.ab}x${devicePixelRatio}x${BASE.shape || ''}`; if (cache.has(key)) return cache.get(key);
+    const CH = BASE.chroma * Math.min(1, Math.min(w, h) / 90), key = `L${w}x${h}x${r}x${fx}x${BASE.zoom}x${BASE.barrel}x${CH.toFixed(1)}x${BASE.blur}x${BASE.ab}x${devicePixelRatio}x${BASE.shape || ''}`; if (mul === 1 && cache.has(key)) return cache.get(key);
     const mp = CRISTAL.get(key, () => BUILD.call('lens', [w, h, r, fx], () => { const m = lensMaps(w, h, r, fx); return Promise.all([m.map, m.mask, m.cmap]).then(([map, mask, cmap]) => ({ map, mask, cmap, scale: m.scale })); }));
     if (!mp) return null;
-    const { map, mask, cmap, scale } = mp, id = 'pk' + (n++), f = document.createElementNS(NS, 'filter');
+    const fkey = key + 'm' + mul; if (mul !== 1 && cache.has(fkey)) return cache.get(fkey);
+    const { map, mask, cmap } = mp, scale = mp.scale * mul, id = 'pk' + (n++), f = document.createElementNS(NS, 'filter');
     [['id', id], ['x', 0], ['y', 0], ['width', w], ['height', h], ['filterUnits', 'userSpaceOnUse'], ['primitiveUnits', 'userSpaceOnUse'], ['color-interpolation-filters', 'sRGB']].forEach(([a, v]) => f.setAttribute(a, v));
     const b0 = BASE.blur * 3.2, b1 = BASE.blur * (3.2 + 11.5);
     // liviano para que se mueva fluido: un solo desplazamiento, el color del borde solo si está encendido, y un difuminado corto
@@ -706,7 +707,7 @@ const POCKET = (() => {
       <feColorMatrix in="db" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="b"/>
       <feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen" result="rgb"/>` : `<feOffset in="dg" result="rgb"/>`;
     f.innerHTML = disp + chroma + `<feGaussianBlur in="rgb" stdDeviation="${Math.max(.2, b0 / 2).toFixed(2)}"/>`;
-    defs.append(f); const v = `url(#${id})`; cache.set(key, v); return v;
+    defs.append(f); const v = `url(#${id})`; cache.set(mul !== 1 ? fkey : key, v); return v;
   }
   // el pozo de afuera: el fondo se curva hacia la cápsula, cada vez menos al alejarse
   // el mapa del pozo: cada punto de afuera se jala hacia la cápsula (se arma en un hilo aparte si se puede)
@@ -743,7 +744,7 @@ const POCKET = (() => {
     const wellEl = document.createElement('div'); wellEl.className = 'pk-well'; wellEl.setAttribute('aria-hidden', 'true'); el.parentNode.insertBefore(wellEl, el);
     let focusSide = 0;
     const fit = () => { const r = el.getBoundingClientRect(); if (!r.width) return; const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, k = typeof S === 'object' && S.gravity != null ? S.gravity / 100 : 1;
-      const lz = ok && k > .02 ? lens(r.width, r.height, rad, focusSide) : null;
+      const lz = ok && k > .02 ? lens(r.width, r.height, rad, focusSide, el.id === 'player' ? 2 : 1) : null; // 1: el cristal de la cápsula pesa el doble
       if (lz) { el.style.setProperty('--pk-lens', lz); const wl = well(r.width, r.height, rad, el.id === 'player' ? { reach: 11, grav: 12 } : null); /* la cápsula jala menos lejos: no estira el texto de arriba */ if (wl) { wellEl.style.setProperty('--pk-well', wl.f); wellEl.style.setProperty('--pk-R', wl.R + 'px'); } else wellEl.style.removeProperty('--pk-well'); el.classList.add('pk-on'); } else el.classList.remove('pk-on');
       wellEl.style.left = el.offsetLeft + 'px'; wellEl.style.top = el.offsetTop + 'px'; wellEl.style.width = el.offsetWidth + 'px'; wellEl.style.height = el.offsetHeight + 'px'; wellEl.style.borderRadius = rad + 'px'; };
     let fitT = 0; const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(fit, 140); };
@@ -3528,16 +3529,24 @@ const NOW = (() => {
       arm.style.transform = `rotate(${ang.toFixed(2)}deg) scale(${(1 + .025 * lift).toFixed(4)})`; arm.style.filter = `drop-shadow(${(6 + 10 * lift).toFixed(1)}px ${(8 + 16 * lift).toFixed(1)}px ${(6 + 10 * lift).toFixed(1)}px rgba(0,0,0,${(.45 - .1 * lift).toFixed(2)}))`;
       armHit.style.transform = arm.style.transform;
       // el plato arranca y frena con suavidad, a la velocidad elegida
-      const rps = (P.playing && lift < .5 ? RPM[S.ttSpeed || 33] : 0) / 60; spinV += (rps - spinV) * Math.min(1, dt * (rps > spinV ? 1.8 : 1.1)); spinA = (spinA + spinV * 360 * dt) % 360;
+      const rps = (P.playing && lift < .5 ? RPM[S.ttSpeed || 33] : 0) / 60; if (scr) { spinV = scr.v; scr.v *= Math.pow(.02, dt); } else { spinV += (rps - spinV) * Math.min(1, dt * (rps > spinV ? 1.8 : Math.abs(spinV) > rps * 1.5 ? .7 : 1.1)); spinA = (spinA + spinV * 360 * dt) % 360; }
       plate.style.transform = `rotate(${spinA.toFixed(2)}deg)`; tdisc.style.transform = `rotate(${spinA.toFixed(2)}deg) scale(${(1 + .08 * Math.max(0, dropT)).toFixed(4)})`; tdisc.style.opacity = (1 - .9 * Math.max(0, dropT)).toFixed(3); if (dropT > 0) dropT = Math.max(0, dropT - dt * 1.6);
       view.classList.toggle('lit', !!P.playing); lampS.classList.toggle('on', !!P.playing);
       armHit.setAttribute('aria-valuenow', Math.round(prog() * 100));
-      if (open && (moving || lift > .01 || spinV > .001 || Math.abs(rps - spinV) > .001 || P.playing || dropT > 0)) raf = requestAnimationFrame(tick);
+      if (open && (moving || scr || lift > .01 || spinV > .001 || Math.abs(rps - spinV) > .001 || P.playing || dropT > 0)) raf = requestAnimationFrame(tick);
     }
     const kick = () => { if (!raf && open) { last = 0; raf = requestAnimationFrame(tick); } };
     // arrastrar el brazo: su ángulo dice a qué parte de la canción vas; al soltar baja la aguja ahí
     const pivot = () => { const r = deckBox.getBoundingClientRect(); return { x: r.left + r.width * .84375, y: r.top + r.height * .24734 }; };
     const baseAng = (() => Math.atan2(710 - 232.5, 730 - 1012.5) * 180 / Math.PI)();
+    // 13. Rascar el disco: se arrastra con la mano; si lo lanzas sigue girando con esa fuerza y la fricción lo devuelve poco a poco a la velocidad del motor
+    let scr = null; const dcen = () => { const r = tdisc.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, R: r.width / 2 }; };
+    deckBox.addEventListener('pointerdown', e => { if (e.button || e.target === armHit || armHit.contains(e.target)) return; const c = dcen(), dx = e.clientX - c.x, dy = e.clientY - c.y; if (Math.hypot(dx, dy) > c.R || Math.hypot(dx, dy) < c.R * .12) return;
+      e.preventDefault(); deckBox.setPointerCapture(e.pointerId); scr = { a: Math.atan2(dy, dx) * 180 / Math.PI, t: performance.now(), v: 0, id: e.pointerId }; kick(); });
+    deckBox.addEventListener('pointermove', e => { if (!scr || e.pointerId !== scr.id) return; const c = dcen(), a = Math.atan2(e.clientY - c.y, e.clientX - c.x) * 180 / Math.PI, now = performance.now(); let d = a - scr.a; if (d > 180) d -= 360; if (d < -180) d += 360;
+      const dt2 = Math.max(8, now - scr.t) / 1000; spinA = (spinA + d + 360) % 360; scr.v = scr.v * .4 + d / 360 / dt2 * .6; scr.a = a; scr.t = now; tdisc.style.transform = `rotate(${spinA.toFixed(2)}deg)`; plate.style.transform = tdisc.style.transform; kick(); });
+    const scrEnd = e => { if (!scr || e.pointerId !== scr.id) return; spinV = performance.now() - scr.t < 90 ? clamp(scr.v, -4, 4) : 0; scr = null; kick(); };
+    deckBox.addEventListener('pointerup', scrEnd); deckBox.addEventListener('pointercancel', scrEnd);
     armHit.addEventListener('pointerdown', e => { e.preventDefault(); armHit.setPointerCapture(e.pointerId); drag = { a: ang }; kick(); move(e); });
     const move = e => { if (!drag) return; const p = pivot(); let a = Math.atan2(e.clientY - p.y, e.clientX - p.x) * 180 / Math.PI - baseAng; a = clamp(a, REST, END); drag.a = a; kick(); };
     armHit.addEventListener('pointermove', move);
@@ -5025,7 +5034,7 @@ const RS3 = (() => {
   const tabsEl = h('div', { class: 'tabs r3tabs', role: 'group', 'aria-label': 'Qué mostrar' });
   const mk = (k, l) => h('button', { 'aria-pressed': String(pane === k), onclick: () => setPane(k) }, l);
   function setPane(k) { pane = k; [...tabsEl.querySelectorAll('button')].forEach((b, i) => b.setAttribute('aria-pressed', String(['al', 'q'][i] === k))); rs.classList.toggle('r3q', k === 'q'); if (k === 'q' && typeof uiRight === 'function') { rTab = 'q'; uiRight(); } }
-  function apply(anim) { if (!obj) return; obj.style.transition = anim && !S.reduce ? 'transform .7s cubic-bezier(.22,1,.36,1)' : 'none'; obj.style.transform = `rotateX(${rot.x}deg) rotateY(${rot.y}deg)`; }
+  function apply(anim) { if (!obj) return; obj.style.transition = anim && !S.reduce ? 'transform .8s cubic-bezier(.22,1,.36,1)' : 'none'; /* 30: gira como algo con peso y se pega donde queda */ obj.style.transform = `rotateX(${rot.x}deg) rotateY(${rot.y}deg)`; }
   function build() {
     if (built) return; built = true;
     tabsEl.append(mk('al', 'Álbum'), mk('q', 'Lo que sigue'));
