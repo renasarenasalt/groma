@@ -7,6 +7,7 @@ Esta es una versión de prueba.
 ## Lo nuevo en la 0.4.5
 
 - **Tu música en Cardomen:** mientras Groma suena, su cápsula de cristal flota sobre el canvas de Cardomen, con el vinilo, la canción y los botones para pausar, seguir, pasar a la siguiente o volver a la anterior.
+- **Canciones de vuelta:** una canción de tu biblioteca que tengas en Cardomen puede sonar en Groma desde allá; suena ahora y tu cola sigue después.
 - **Portadas y canciones a Cardomen:** clic derecho en un álbum o una canción: Poner la portada en Cardomen o Poner la canción en Cardomen.
 - **Seetun escucha:** Groma cuenta en este equipo qué suena, y Seetun te ofrece fondos de eso. Solo se cuentan los nombres, nada sale del equipo.
 - **Avisos en una cápsula:** los avisos salen de uno en uno en una cápsula de cristal arriba; si se repiten, muestran su cuenta.
