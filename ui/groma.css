@@ -2407,3 +2407,9 @@ html.mica.light .side { background: rgba(246,246,248,.78) !important; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-old(root) { z-index: 1; } ::view-transition-new(root) { z-index: 2; }
 html.light::view-transition-old(root) { z-index: 2; } html.light::view-transition-new(root) { z-index: 1; }
+
+/* FA14: el aviso es la misma cápsula de cristal Glass Pocket de las tres apps, arriba al centro, sin brillo en el borde. */
+.toast { top: 14px; bottom: auto; background: linear-gradient(180deg, rgba(255,255,255,.11), rgba(255,255,255,.03)), rgba(20,20,24,.72); backdrop-filter: blur(14px) saturate(1.5) brightness(1.06); -webkit-backdrop-filter: blur(14px) saturate(1.5) brightness(1.06); box-shadow: 0 8px 22px rgba(0,0,0,.3), inset 0 0 0 1px rgba(255,255,255,.08); }
+.toast.off { transform: translate(-50%, -10px); }
+.toast .tcount { margin-left: 8px; font-style: normal; font-weight: 600; opacity: .6; font-variant-numeric: tabular-nums; }
+html.light .toast:not(.now *) { background: linear-gradient(180deg, rgba(255,255,255,.62), rgba(255,255,255,.34)), rgba(239,239,241,.6); }

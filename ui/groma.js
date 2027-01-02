@@ -90,7 +90,15 @@ const savePC = () => { save('groma-plays', PC); save('groma-hist', HIST.slice(0,
 const savePL = () => save('groma-pls', PL);
 
 let toastT = 0;
-function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.classList.remove('off'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('off'), ms); }
+// FA14: los avisos salen una sola vez, en una cápsula de cristal arriba; si el mismo se repite, muestra su cuenta.
+let toastMsg = '', toastN = 0;
+function toast(msg, ms = 2600) {
+  const t = $('toast'), again = !t.classList.contains('off') && msg === toastMsg;
+  toastN = again ? toastN + 1 : 1; toastMsg = msg;
+  t.textContent = msg;
+  if (toastN > 1) { const n = document.createElement('em'); n.className = 'tcount'; n.textContent = `× ${toastN}`; t.append(n); }
+  t.classList.remove('off'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('off'), ms);
+}
 
 // varios artistas en una línea larga: el primero y cuántos más ("Atsuko Asahi y 3 más"); el nombre completo queda en el título
 function shortArtists(a) {
