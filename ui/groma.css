@@ -2394,7 +2394,7 @@ html.phone.light body .now .nttv .tright{background:linear-gradient(rgba(243,243
 html.phone body .now .nttv .tright,html.phone body .now .nttv .tleft,html.phone body #player{-webkit-user-select:none;user-select:none}
 
 /* Familia Glass Pocket: solo la barra izquierda con Aero borroso casi negro (coated black); el centro y el panel derecho siguen sólidos, sin grano ni brillo. */
-html.mica .side { background: rgba(4,4,5,.86) !important; }
+html.mica .side { background: rgba(4,4,5,.6) !important; }
 html.mica.light .side { background: rgba(246,246,248,.78) !important; }
 
 /* ---------- movimientos (motion.js): piezas que solo existen mientras algo se mueve ---------- */
