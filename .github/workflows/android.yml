@@ -5,6 +5,10 @@ name: Compilar Groma para Android
 on:
   workflow_dispatch:
 
+# para poder subir el APK al release de la misma versión
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -72,3 +76,15 @@ jobs:
         with:
           name: Groma-Android
           path: ${{ env.APK }}
+
+      # si ya existe el release de esta versión (lo crea "Compilar Groma"), el APK se agrega a sus descargas
+      - name: Agregar el APK al release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" "$APK" --clobber
+          else
+            echo "Todavía no hay release v$VERSION; el APK queda solo en Artifacts."
+          fi

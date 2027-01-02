@@ -3905,7 +3905,7 @@ new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nod
 document.querySelectorAll('select').forEach(gsel);
 
 /* ---------- Ajustes: una ventana aparte con sus secciones; todo se guarda al momento ---------- */
-const VERSION = { v: '0.4.1' };
+const VERSION = { v: '0.4.2' };
 if (HAS && TAURI.app && TAURI.app.getVersion) TAURI.app.getVersion().then(v => VERSION.v = v).catch(() => {});
 Object.entries({ theme: 'Oscuro', lang: 'Español', turntable: true, autoUpdate: true, isle: true, lensMode: 'Automático', tempoScan: true, ferro: true, wMb: true, wSong: true, wWiki: true, wPhoto: true, wVinyl: true, wAuto: true, wLang: 'El de Windows', wTTL: 'Cada mes', lite: false, gravity: 100, glassOp: 40, contrast: false, bigUi: false, albumColors: true, flash: false, describe: true, captions: false, keys: true, mono: false, balance: 0, gapless: true, norm: 'Sin cambios', eq: 'Sin cambios', gromaMix: 70, autoplay: true, nowTab: 'Letra', nowBg: 'Portada difuminada', nowVinyl: true, nowVinylMode: false, nowInfo: true, nowVol: true, lyricsSrc: 'Archivo y etiquetas, luego LRCLIB', short: true, folderArt: true, web: true, countPlays: true, cache: 'Normal' }).forEach(([k, v]) => { if (S[k] === undefined) S[k] = v; });
 function applyLook() {
@@ -5461,6 +5461,14 @@ const PHONE = (() => {
 
   /* ---------- Novedades: la primera vez que abres una versión nueva ---------- */
   const NOTES = {
+    '0.4.2': {
+      title: 'Groma 0.4.2: primera prueba en Android',
+      items: [
+        ['list', 'Groma en Android', 'El mismo Groma en el teléfono, con la barra flotante, Sonando encima del tocadiscos y el panel que se aplasta con su manija.'],
+        ['list', 'Sigue sonando', 'En el teléfono la música sigue con la pantalla apagada, con controles en la notificación, la pantalla bloqueada y los audífonos.'],
+        ['list', 'Modo claro más legible', 'Los datos del álbum ya no salen casi blancos sobre portadas claras.']
+      ]
+    },
     '0.4.1': {
       title: 'Groma 0.4.1: Discord y modo claro completo',
       items: [

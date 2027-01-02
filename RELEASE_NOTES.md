@@ -4,6 +4,14 @@ Groma es una app de música para la música que ya tienes: lee tus carpetas, rec
 
 Esta es una versión de prueba.
 
+## Lo nuevo en la 0.4.2
+
+- **Groma en Android, primera prueba:** el mismo Groma en tu teléfono, con un diseño hecho para el teléfono. La barra de opciones flota abajo con el cristal de la cápsula. En Sonando, la canción, la Letra, Lo que sigue y las Caras van encima del tocadiscos y se cambian deslizando, con puntitos abajo; tocando dos veces se ve el tocadiscos limpio. La manija del panel lo aplasta y deja solo la barra de tiempo con anterior, tocar y siguiente. En la cápsula, deslizar de lado cambia de canción y hacia arriba abre Sonando.
+- **Tu música del teléfono:** Groma lee tus carpetas Música y Descargas, solo para leer. La primera vez, Android te pregunta si Groma puede leer tu música.
+- **Sigue sonando:** con la pantalla apagada o usando otra app, la música sigue. Tienes anterior, tocar, siguiente y la barra de tiempo en la notificación y en la pantalla bloqueada, con la portada del álbum. Los botones de los audífonos también funcionan, y si los desconectas la música se pausa.
+- **Navidrome en el teléfono:** conecta tu servidor por su IP en tu red de casa. Tus claves de Navidrome, Discogs y AcoustID se guardan dentro de la app.
+- **Modo claro más legible:** los datos del álbum y el número de álbumes ya no salen casi blancos cuando la portada que suena es de colores claros.
+
 ## Lo nuevo en la 0.4.1
 
 - **Discord con lo que escuchas:** tu perfil de Discord dice "Escuchando Groma" con la canción, el artista, el álbum y el año, la portada de tu edición y un vinilo chico que gira. Al pasar el mouse, la portada muestra el álbum y el vinilo la calidad (por ejemplo FLAC 24 bits). La canción y el artista llevan a MusicBrainz, y hay un botón "Groma en GitHub". Viene apagado: se enciende en Ajustes, Privacidad, y solo habla con el Discord abierto en tu computadora.
@@ -123,14 +131,16 @@ Esta es una versión de prueba.
 | Linux (casi cualquier distribución) | `Groma___VERSION___amd64.AppImage` | Se abre sin instalar |
 | Linux Debian y Ubuntu | `Groma___VERSION___amd64.deb` | Para instalar con apt |
 | Linux Fedora y openSUSE | `Groma-__VERSION__-1.x86_64.rpm` | Para instalar con dnf |
+| Android 7 o más nuevo | `Groma___VERSION___Android.apk` | Primera prueba en el teléfono |
 
 ## Antes de abrirla
 
 - **Windows:** la app todavía no está firmada, así que SmartScreen puede avisar. Toca "Más información" y luego "Ejecutar de todas formas".
 - **Mac:** esta versión no trae instalador para Mac; GitHub no tuvo una máquina Mac para armarlo.
 - **Linux:** se arma aquí mismo en GitHub, pero hasta ahora Groma se ha probado sobre todo en Windows.
+- **Android:** es la primera prueba y todavía no se ha probado en un teléfono real. Al abrir el APK, Android pide permitir instalar apps de esa fuente. No viene de Google Play, y el APK nuevo se instala encima del anterior. Widget y Android Auto llegan después.
 
 ## Lo que viene
 
 - Probar Navidrome con más servidores.
-- La versión de Android.
+- En Android: widget con el vinilo, Android Auto, temporizador y modo sin internet.

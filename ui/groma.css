@@ -1138,6 +1138,9 @@ svg.isle-neck path { fill: rgba(16,16,20,.86); }
    mismo texto, solo más claro y con una sombra suave pegada a las letras; sin cajas ni fondos nuevos */
 .glow-bright .page > .sub, .glow-bright .page .hero .sub, .glow-bright .keep .k, .glow-bright .keep .why, .glow-bright .keep .src, .glow-bright .keep .who, .glow-bright .mosshero .k, .glow-bright .mosstxt, .glow-bright .mossstats, .glow-bright .page h2 .more {
   color: rgba(248,248,250,.92); text-shadow: 0 1px 2px rgba(0,0,0,.35), 0 0 18px rgba(0,0,0,.28); }
+/* en modo claro el fondo ya es claro: ese texto vuelve a su gris oscuro de siempre, sin sombra */
+html.light.glow-bright .page > .sub, html.light.glow-bright .page .hero .sub, html.light.glow-bright .keep .k, html.light.glow-bright .keep .why, html.light.glow-bright .keep .src, html.light.glow-bright .keep .who, html.light.glow-bright .mosshero .k, html.light.glow-bright .mosstxt, html.light.glow-bright .mossstats, html.light.glow-bright .page h2 .more {
+  color: var(--dim); text-shadow: none; }
 /* Tu mix y los demás botones de cristal sobre ese color: el mismo cristal, un poco más oscuro para que el texto blanco se lea */
 .glow-bright .page > .bar .pill.glass:not(.pri), .glow-bright .mosshero .pill.glass:not(.pri) { background: linear-gradient(180deg, rgba(16,16,20,.38), rgba(10,10,14,.48)) !important; }
 
