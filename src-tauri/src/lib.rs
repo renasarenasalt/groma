@@ -683,7 +683,7 @@ pub fn run() {
             #[cfg(mobile)] { if let Ok(d) = _app.path().app_data_dir() { let _ = keyring::DIR.set(d.join("claves")); } }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![phone_music_dirs, nd_connect, nd_status, nd_forget, nd_api, nd_media, nd_cover, load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, mini_move, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, restore_apartadas, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file, discord::discord_set])
+        .invoke_handler(tauri::generate_handler![phone_music_dirs, nd_connect, nd_status, nd_forget, nd_api, nd_media, nd_cover, load_library, scan_library, read_cover, read_cover_thumbnail, write_cover_thumbnail, open_link, reveal_in_folder, read_lrc, web_get, read_tag_fields, write_tags, undo_tags, list_tag_backups, web_image, toggle_mini, mini_height, mini_mode, mini_move, update_check, update_install, show_main, discogs_connect, discogs_status, discogs_disconnect, trash_copies, restore_apartadas, acoustid_connect, acoustid_status, acoustid_disconnect, acoustid_lookup, export_playlist, import_playlist_file, give_picture, give_song, discord::discord_set])
         // cerrar la ventana principal cierra Groma entera: el mini no se queda abierto sin música
         .on_window_event(|w, e| { if let tauri::WindowEvent::Destroyed = e { if w.label() == "main" { w.app_handle().exit(0); } } })
         .run(tauri::generate_context!())
@@ -1322,6 +1322,59 @@ async fn restore_apartadas(app: AppHandle) -> Result<usize, String> {
 async fn load_library(app: AppHandle) -> Library {
     tauri::async_runtime::spawn_blocking(move || load_library_sync(app)).await
         .unwrap_or_else(|_| Library { roots: Vec::new(), tracks: Vec::new(), read_now: 0, from_memory: 0 })
+}
+/// La bandeja compartida de las apps Glass Pocket (Groma, Seetun y Cardomen), solo en este equipo:
+/// `<datos>/Glass Pocket/inbox/<app>`. Se deja el archivo con `<archivo>.json` al lado: {"from", "title", "link"}.
+fn glass_inbox(app: &AppHandle, to: &str) -> Result<PathBuf, String> {
+    if !matches!(to, "cardomen" | "seetun") { return Err("no se puede enviar ahí".into()); }
+    let dir = app.path().data_dir().map_err(|e| e.to_string())?.join("Glass Pocket").join("inbox").join(to);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+/// Escribe con otro nombre primero, así la otra app nunca toma medio archivo.
+fn glass_drop(dir: &Path, name: &str, bytes: &[u8], title: &str) -> Result<(), String> {
+    let safe: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || ".-_".contains(c) { c } else { '_' }).take(80).collect();
+    let target = dir.join(&safe);
+    let part = dir.join(format!("{safe}.part"));
+    fs::write(&part, bytes).map_err(|e| e.to_string())?;
+    let meta = serde_json::json!({ "from": "groma", "title": title, "link": "" });
+    fs::write(dir.join(format!("{safe}.json")), meta.to_string()).map_err(|e| e.to_string())?;
+    fs::rename(&part, &target).map_err(|e| e.to_string())
+}
+/// X3: la portada que le llega desde la ventana, tal cual, a la bandeja de otra app.
+#[tauri::command]
+fn give_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("sin datos".into()) };
+    let head = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(|v| urlencoding_decode(v)).unwrap_or_default();
+    let (to, title) = (head("to"), head("title"));
+    let dir = glass_inbox(&app, &to)?;
+    let ext = match bytes.get(..4) { Some([0x89, b'P', b'N', b'G']) => "png", Some([b'R', b'I', b'F', b'F']) => "webp", _ => "jpg" };
+    let stamp = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    glass_drop(&dir, &format!("groma-{stamp}.{ext}"), bytes, &title)
+}
+/// G3: una canción de tu biblioteca a la bandeja de Cardomen, donde queda como tarjeta de música.
+#[tauri::command]
+fn give_song(app: AppHandle, path: String, title: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+    if !["mp3", "flac", "ogg", "wav", "m4a"].contains(&ext.as_str()) || !p.is_file() { return Err("esa canción no se puede enviar".into()); }
+    let bytes = fs::read(&p).map_err(|e| e.to_string())?;
+    let dir = glass_inbox(&app, "cardomen")?;
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("cancion");
+    glass_drop(&dir, name, &bytes, &title)
+}
+fn urlencoding_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() && s.is_char_boundary(i + 3) {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) { out.push(v); i += 3; continue; }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 #[tauri::command]
 async fn read_cover(path: String) -> Result<tauri::ipc::Response, String> {

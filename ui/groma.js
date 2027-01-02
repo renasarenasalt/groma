@@ -3856,12 +3856,32 @@ function revealInFolder(path) {
   if (!path) { toast('No encontré el archivo de música.'); return; }
   invoke('reveal_in_folder', { path }).catch(() => toast('No pude abrir la carpeta del archivo.'));
 }
+// Entre las apps Glass Pocket: la portada o la canción van a la bandeja de Cardomen, en este equipo (X3, G3, EN3).
+const GLASS = {
+  async cover(al) {
+    try {
+      const u = await coverURL(al.cover, true);
+      if (!u) { toast('Este álbum no tiene portada para mandar.'); return; }
+      const bytes = new Uint8Array(await (await fetch(u)).arrayBuffer());
+      await invoke('give_picture', bytes, { headers: { to: 'cardomen', title: encodeURIComponent(`${al.t} · ${al.a}`) } });
+      toast('La portada cae en el canvas que Cardomen tiene abierto.');
+    } catch (err) { toast('No pude mandarla a Cardomen.'); }
+  },
+  song(t) {
+    if (!t) return;
+    invoke('give_song', { path: t.path, title: `${t.t} · ${t.a}` }).then(() => toast('La canción queda como tarjeta de música en Cardomen.'), () => toast('No pude mandarla a Cardomen.'));
+  },
+  menu(al, t) {
+    return [{ label: 'Poner la portada en Cardomen', icon: 'disc', act: () => GLASS.cover(al) }, { label: 'Poner la canción en Cardomen', icon: 'play', act: () => GLASS.song(t) }];
+  },
+};
 function ctxTracks(e, idxs, title, o) {
   const items = [{ label: 'Reproducir', icon: 'play', act: () => playList(idxs) }, { label: 'Aleatorio', icon: 'shuffle', act: () => playList(idxs, 0, true) }, '-', { label: 'Suena después', icon: 'next', act: () => playNext(idxs) }, { label: 'Agregar a la cola', icon: 'queue', act: () => addQueue(idxs) }, { label: 'Agregar a playlist…', icon: 'plus', sub: plMenu(idxs) }];
   const firstTrack = idxs.length ? LIB.tracks[idxs[0]] : null;
   if (firstTrack) items.push('-', { label: 'Abrir en carpeta', icon: 'folder', act: () => revealInFolder(firstTrack.path) });
   if (o.album && S.web !== false && S.wVinyl !== false && typeof chooseVinyl === 'function') items.push({ label: 'Elegir vinilo', icon: 'disc', act: () => chooseVinyl(o.album) });
   if (o.album) items.push('-', { label: `Ir a ${o.album.a}`, icon: 'user', act: () => go({ v: 'artist', k: LIB.artists[LIB.tracks[o.album.tracks[0]].ar].key }) });
+  if (o.album && HAS) items.push('-', ...GLASS.menu(o.album, firstTrack));
   showCtx(e, title, items);
 }
 function ctxSong(e, i, k, o) {
